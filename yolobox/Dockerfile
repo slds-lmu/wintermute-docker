@@ -186,6 +186,11 @@ RUN case "$(dpkg --print-architecture)" in \
     && typst --version
 
 # CRAN apt repo + R. Provides current R instead of Ubuntu's stock r-base.
+# libopenblas0-pthread: multi-threaded OpenBLAS. Installing it registers it via
+# update-alternatives as libblas.so.3 / liblapack.so.3 with higher priority than
+# the reference BLAS, so R uses it automatically (several times faster matrix
+# products, e.g. neural-network demos in base R). Thread count can be limited at
+# runtime with OPENBLAS_NUM_THREADS, e.g. when combining it with parallel R workers.
 # The key is scoped via [signed-by=...] so it authenticates ONLY the CRAN repo
 # (modern apt practice, matching the charm.sh block below), rather than dropping
 # it into trusted.gpg.d where it would be trusted for every repo system-wide.
@@ -198,6 +203,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
     && apt-get install -y --no-install-recommends \
         r-base \
         r-base-dev \
+        libopenblas0-pthread \
     && rm -rf /var/lib/apt/lists/*
 
 # R packages via pak (tidyverse + mlr3 ecosystem). See install_packages.R for
