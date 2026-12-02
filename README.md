@@ -147,7 +147,9 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    its multi-arch GitHub-release `.deb`; renders `.qmd`/Rmd via the bundled
    pandoc + this LaTeX stack), and a standalone **`typst`** (modern markup-based
    typesetter; static musl binary from its GitHub release).
-5. **R** — current R from the CRAN apt repo, then packages via `install_packages.R`
+5. **R** — current R from the CRAN apt repo, linked against multi-threaded
+   **OpenBLAS** (`libopenblas0-pthread`, picked up via update-alternatives; limit
+   threads with `OPENBLAS_NUM_THREADS`), then packages via `install_packages.R`
    (see *R packages* below).
 6. **Python** — no global library stack; only isolated `uv` tools: `copier`, and
    `ansible-core` (the Ansible controller, so `make deploy` in the wintermute-vms

@@ -120,6 +120,7 @@ pkgs <- c(
     "mlr3tuningspaces",# mlr3tuningspaces: predefined tuning search spaces
     "mlr3viz",         # mlr3viz: autoplot visualizations for mlr3 objects
     "bbotk",           # bbotk: black-box optimization toolkit (optimizer foundation under mlr3tuning)
+    "libcmaesr",       # libcmaesr: CMA-ES backend of bbotk/mlr3tuning opt("cmaes") / tnr("cmaes") (a bbotk Suggests, so not pulled in by dependencies = NA)
     "mlr3oml",         # mlr3oml: OpenML integration (fetch tasks/datasets from openml.org)
     "mlr3measures",    # mlr3measures: standalone performance measures (used directly)
     # --- plotting / visualization helpers ---
@@ -139,6 +140,7 @@ pkgs <- c(
     "tikzDevice",      # tikzDevice: render R graphics to TikZ for LaTeX slides
     "gridGraphics",    # gridGraphics: convert base graphics to grid objects (grab plots)
     "png",             # png: read/write PNG bitmaps (embedding images in slides)
+    "rpart.plot",      # rpart.plot: plot rpart decision trees (CART demos)
     # --- general stuff
     "reshape2",        # reshape2: melt/cast reshaping (legacy but used across slides)
     "plyr",            # plyr: split-apply-combine (legacy; some slides still use it)
@@ -157,6 +159,11 @@ pkgs <- c(
     # --- stats
     "mvtnorm",         # mvtnorm: multivariate normal/t distributions
     "kdensity",        # kdensity: flexible kernel density estimation
+    # --- optimization
+    "CVXR",            # CVXR: disciplined convex optimization (CVX-style modelling + solvers)
+    "lpSolve",         # lpSolve: linear / integer programming solver
+    "mco",             # mco: multi-criteria optimization, incl. NSGA-II
+    "emoa",            # emoa: EMOA utilities (non-dominated sorting, crowding distance, hypervolume)
     # --- vistool runtime deps, pre-staged here as PPM binaries ---
     # vistool itself installs from GitHub via remotes below, but remotes does NOT
     # fetch PPM binaries (it would compile these from source). So we install
@@ -167,6 +174,7 @@ pkgs <- c(
     "webshot2",        # webshot2: screenshot htmlwidgets/plotly via headless Chromium
     "chromote",        # chromote: drive headless Chromium over the DevTools protocol
     "lhs",             # lhs: Latin hypercube samples (vistool optimization demos)
+    "latex2exp",       # latex2exp: LaTeX axis labels in vistool plots (a vistool Suggests; without it vistool silently falls back to plain-text labels)
     "rootSolve",       # rootSolve: roots/steady-states of nonlinear systems
     "ContourFunctions",# ContourFunctions: contour-plot helpers
     "TestFunctions"    # TestFunctions: standard optimization test functions
