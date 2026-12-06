@@ -149,8 +149,9 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    typesetter; static musl binary from its GitHub release).
 5. **R** — current R from the CRAN apt repo, linked against multi-threaded
    **OpenBLAS** (`libopenblas0-pthread`, picked up via update-alternatives; limit
-   threads with `OPENBLAS_NUM_THREADS`), then packages via `install_packages.R`
-   (see *R packages* below).
+   threads with `OPENBLAS_NUM_THREADS`; results can differ in the last digits from
+   the reference BLAS — see *OpenBLAS and numerical differences* below), then
+   packages via `install_packages.R` (see *R packages* below).
 6. **Python** — no global library stack; only isolated `uv` tools: `copier`, and
    `ansible-core` (the Ansible controller, so `make deploy` in the wintermute-vms
    repos works without their `install-prerequisites.sh` venv) with the
@@ -290,6 +291,50 @@ Notes:
 - **Native builds already work** if a package has no PPM binary: the image ships the
   `-dev` headers (see *What's installed*), so a source compile succeeds — staying on
   PPM binaries just avoids it.
+
+### OpenBLAS and numerical differences
+
+R's BLAS/LAPACK is **multi-threaded OpenBLAS**, not the reference implementation
+(since #5; the reference `libblas3` / `liblapack3` are still installed, just not
+selected). Check what a session uses with `sessionInfo()` (the `BLAS:` / `LAPACK:`
+lines).
+
+**What changes.** Results of matrix operations (`%*%`, `crossprod`, `solve`,
+`qr`, `lm`, …) can differ **in the last digits** from images built before #5,
+from the reference BLAS, and from other machines. OpenBLAS also picks
+CPU-specific kernels at runtime, and a threaded computation can depend on the
+number of BLAS threads. That thread count defaults to the CPUs the container sees,
+so it can change from host to host. For almost all work this is irrelevant, but it
+becomes visible when you:
+
+- regenerate lecture figures or printed numeric output and diff against the
+  committed version,
+- compare floating-point results exactly in tests (use a tolerance, e.g.
+  `all.equal()` / `testthat::expect_equal()`, rather than `identical()`),
+- compare results across images built before and after #5.
+
+**Getting stable numbers.**
+
+- **Same results from run to run on one machine:** fix the thread count, most
+  simply with one thread: `OPENBLAS_NUM_THREADS=1 Rscript …` (it must be set
+  *before* R starts). This does **not** make the numbers match the reference BLAS
+  or a different CPU.
+- **Exactly the old (reference BLAS) numbers:** switch the system back to the
+  reference BLAS. This needs root (`sudo` works in the box), affects only R
+  processes started afterwards, and lasts only until the box is relaunched (the
+  container filesystem outside `/home/yolo` is ephemeral):
+
+  ```sh
+  a="$(uname -m)-linux-gnu"   # x86_64-linux-gnu or aarch64-linux-gnu
+  sudo update-alternatives --set "libblas.so.3-$a"   "/usr/lib/$a/blas/libblas.so.3"
+  sudo update-alternatives --set "liblapack.so.3-$a" "/usr/lib/$a/lapack/liblapack.so.3"
+  # back to OpenBLAS:
+  sudo update-alternatives --auto "libblas.so.3-$a"
+  sudo update-alternatives --auto "liblapack.so.3-$a"
+  ```
+
+Related: #8 discusses a default for `OPENBLAS_NUM_THREADS`; it is not set in the
+image today.
 
 ## Python and Python packages
 
