@@ -155,7 +155,12 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    `ansible-core` (the Ansible controller, so `make deploy` in the wintermute-vms
    repos works without their `install-prerequisites.sh` venv) with the
    `ansible.posix`, `community.general` and `community.docker` collections baked
-   into `/usr/share/ansible/collections` (see *Python packages* below).
+   into `/usr/share/ansible/collections`, and `mkdocs` with **Material for
+   MkDocs** (so the chair intranet, `slds-lmu/wintermute-intranet`, can be built
+   with `mkdocs build --strict` in the box; `mkdocs-material` is **pinned** to the
+   intranet builder's version via the `MKDOCS_MATERIAL_VERSION` build arg — bump
+   it when the intranet bumps `squidfunk/mkdocs-material`) (see *Python packages*
+   below).
 7. **Tooling binaries** — `air` (R formatter) and `jarl` (R linter, built on air —
    same cargo-dist installer), `starship` prompt, `yq`, `gitleaks` (secret
    scanner for git repos/files), `glow`, plus `cspell` (source-code-aware spell
@@ -182,7 +187,10 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
 > The non-R binaries fetched from upstream releases — `yq`, `air`, `jarl`,
 > `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `ansible-core` (+ its Galaxy
 > collections), and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
-> `releases/latest`, so their versions float with each (no-cache) rebuild. Claude Code is not fetched here at all (inherited from
+> `releases/latest`, so their versions float with each (no-cache) rebuild. One
+> deliberate exception: `mkdocs-material` is pinned (`MKDOCS_MATERIAL_VERSION`) to
+> match the intranet's production builder; `mkdocs` and Material's other deps still
+> float within its constraints. Claude Code is not fetched here at all (inherited from
 > the base image, self-updater left enabled), so the *image's* version moves only
 > when the base image does — but a running box may self-update past it. The weekly
 > no-cache cron re-resolves the floating tools above.

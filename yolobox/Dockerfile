@@ -239,6 +239,28 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
     && rm -rf /root/.ansible \
     && ansible-playbook --version
 
+# mkdocs + Material for MkDocs: static-site generator used by the chair intranet
+# (slds-lmu/wintermute-intranet), so `mkdocs build --strict` and a rendered-page
+# check can run in the box before a push instead of only in CI. (Giving the box
+# the Docker socket to run the intranet's builder image is deliberately not the
+# alternative: that amounts to root on the host.)
+# Same isolated-uv-tool pattern as copier/ansible-core above. pymdown-extensions
+# comes in as a dependency of mkdocs-material.
+# DELIBERATE PIN (exception to the float-everything rule for non-R tools):
+# mkdocs-material is pinned to the version of the intranet's production builder
+# image (FROM squidfunk/mkdocs-material:<ver> in wintermute-intranet's
+# builder/Dockerfile), so local builds match CI. When the intranet bumps its
+# builder, bump this ARG too. Only Material is pinned; mkdocs and its other deps
+# resolve freely within Material's constraints.
+ARG MKDOCS_MATERIAL_VERSION=9.8.0
+RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+        uv tool install --no-cache mkdocs \
+        --with "mkdocs-material==${MKDOCS_MATERIAL_VERSION}" \
+    && mkdocs --version \
+    # Print the installed Material version from the tool venv to confirm the pin.
+    && /opt/uv/tools/mkdocs/bin/python -c \
+        "from importlib.metadata import version; print('mkdocs-material', version('mkdocs-material'))"
+
 # air: Posit's R formatter (Rust binary). The cargo-dist installer drops the
 # binary at /root/.local/bin/air; move it to /usr/local/bin so every user
 # finds it on PATH, then strip the rc-file edits the installer leaves behind.
