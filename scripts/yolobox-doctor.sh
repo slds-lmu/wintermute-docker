@@ -39,7 +39,7 @@
 #       (the SLDS build revision/date + the finbarr/yolobox base digest)
 #     - intrinsic contract via a probe container: default user is 'yolo', Claude
 #       Code resolves in the image, the core tool stack is present, R uses
-#       OpenBLAS (WARN otherwise), LC_NUMERIC=C
+#       OpenBLAS (WARN otherwise), OPENBLAS_NUM_THREADS=1, LC_NUMERIC=C
 #   Inventory (informational, never affects exit code; read from host ~/.claude):
 #     - installed Claude Code plugins (+ scope) and their marketplaces
 #     - skills available to Claude Code (standalone + currently-installed plugins)
@@ -411,6 +411,10 @@ if command -v Rscript >/dev/null 2>&1; then
     *) e WARN "R does not use OpenBLAS: $blas" ;;
   esac
 fi
+
+# One BLAS thread by default, so parallel R workers do not oversubscribe the CPU
+# (README "OpenBLAS threads"). WARN, not FAIL: R works either way.
+[ "${OPENBLAS_NUM_THREADS:-}" = 1 ] && e PASS "OPENBLAS_NUM_THREADS=1 (no BLAS oversubscription in parallel R)" || e WARN "OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-unset} (expected 1)"
 
 [ "${LC_NUMERIC:-}" = C ] && e PASS "LC_NUMERIC=C (decimal '"'"'.'"'"' for R)" || e WARN "LC_NUMERIC='"'"'${LC_NUMERIC:-unset}'"'"' (expected C)"
 '

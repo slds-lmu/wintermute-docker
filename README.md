@@ -109,7 +109,8 @@ What it checks:
   digest it was layered on; see *Image provenance* below).
 - **In-image contract** (probe container) — the default user is `yolo`, `claude`
   resolves on `PATH`, the core tool stack is present, R runs on OpenBLAS (`WARN`
-  with the resolved library path otherwise), and `LC_NUMERIC=C`.
+  with the resolved library path otherwise), `OPENBLAS_NUM_THREADS=1`, and
+  `LC_NUMERIC=C`.
 
 It then prints an inventory (informational, never affects the exit code) read from
 the host `~/.claude`: the **Claude Code plugins** installed (name@marketplace +
@@ -149,10 +150,11 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    pandoc + this LaTeX stack), and a standalone **`typst`** (modern markup-based
    typesetter; static musl binary from its GitHub release).
 5. **R** — current R from the CRAN apt repo, linked against multi-threaded
-   **OpenBLAS** (`libopenblas0-pthread`, picked up via update-alternatives; limit
-   threads with `OPENBLAS_NUM_THREADS`; results can differ in the last digits from
-   the reference BLAS — see *OpenBLAS and numerical differences* below), then
-   packages via `install_packages.R` (see *R packages* below).
+   **OpenBLAS** (`libopenblas0-pthread`, picked up via update-alternatives;
+   **one BLAS thread by default** via `OPENBLAS_NUM_THREADS=1` — see *OpenBLAS
+   threads* below for why and how to use more; results can differ in the last
+   digits from the reference BLAS — see *OpenBLAS and numerical differences*
+   below), then packages via `install_packages.R` (see *R packages* below).
 6. **Python** — no global library stack; only isolated `uv` tools: `copier`, and
    `ansible-core` (the Ansible controller, so `make deploy` in the wintermute-vms
    repos works without their `install-prerequisites.sh` venv) with the
@@ -312,9 +314,8 @@ lines).
 `qr`, `lm`, …) can differ **in the last digits** from images built before #5,
 from the reference BLAS, and from other machines. OpenBLAS also picks
 CPU-specific kernels at runtime, and a threaded computation can depend on the
-number of BLAS threads. That thread count defaults to the CPUs the container sees,
-so it can change from host to host. For almost all work this is irrelevant, but it
-becomes visible when you:
+number of BLAS threads (one by default in this image, see *OpenBLAS threads*
+below). For almost all work this is irrelevant, but it becomes visible when you:
 
 - regenerate lecture figures or printed numeric output and diff against the
   committed version,
@@ -324,10 +325,10 @@ becomes visible when you:
 
 **Getting stable numbers.**
 
-- **Same results from run to run on one machine:** fix the thread count, most
-  simply with one thread: `OPENBLAS_NUM_THREADS=1 Rscript …` (it must be set
-  *before* R starts). This does **not** make the numbers match the reference BLAS
-  or a different CPU.
+- **Same results from run to run on one machine:** keep the thread count fixed.
+  The image's default of one thread already does that; if you raise it, raise it
+  to the same number every time. This does **not** make the numbers match the
+  reference BLAS or a different CPU.
 - **Exactly the old (reference BLAS) numbers:** switch the system back to the
   reference BLAS. This needs root (`sudo` works in the box), affects only R
   processes started afterwards, and lasts only until the box is relaunched (the
@@ -342,8 +343,27 @@ becomes visible when you:
   sudo update-alternatives --auto "liblapack.so.3-$a"
   ```
 
-Related: #8 discusses a default for `OPENBLAS_NUM_THREADS`; it is not set in the
-image today.
+### OpenBLAS threads
+
+OpenBLAS can spread one matrix operation over several CPU cores. Left alone, it
+uses **all** cores the container sees, in **every** R process. That clashes with
+the parallelism mlr3 workloads already have: 8 `future` / `mclapply` workers on
+8 cores, each also running 8 BLAS threads, means 64 threads fighting over 8 cores,
+and the run can end up *slower* than with the reference BLAS (#8).
+
+So the image sets **`OPENBLAS_NUM_THREADS=1`** (a Docker `ENV`, so every process
+inherits it): each R process does its matrix math on one core, and parallel
+workloads behave as before #5.
+
+To get the multi-core speedup for a single matrix-heavy process, opt in:
+
+- **For one run**, set it in the shell *before* R starts:
+  `OPENBLAS_NUM_THREADS=8 Rscript script.R`.
+- **Inside a running R session**, with the pre-installed `RhpcBLASctl`:
+  `RhpcBLASctl::blas_set_num_threads(8)` (and back with `(1)`).
+
+`~/.Renviron` and `Sys.setenv()` do **not** work for this: OpenBLAS reads the
+variable once, when R loads it at startup, which is before R reads `.Renviron`.
 
 ## Python and Python packages
 

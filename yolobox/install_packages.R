@@ -104,6 +104,7 @@ pkgs <- c(
     "ggplot2",      # ggplot2: grammar-of-graphics plotting (also bundled in tidyverse)
     "knitr",        # knitr: dynamic report generation (Rnw / Rmd weaving)
     "devtools",     # devtools: package-development helpers (install_github, document, check)
+    "RhpcBLASctl",  # RhpcBLASctl: change OpenBLAS threads inside a running session (blas_set_num_threads); the image defaults to OPENBLAS_NUM_THREADS=1, see Dockerfile/README
     # --- mlr3 ecosystem ---
     "mlr3",            # mlr3: core machine-learning framework (tasks, learners, resampling)
     "mlr3misc",        # mlr3misc: internal helper functions shared across the ecosystem

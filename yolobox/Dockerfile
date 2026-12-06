@@ -189,8 +189,9 @@ RUN case "$(dpkg --print-architecture)" in \
 # libopenblas0-pthread: multi-threaded OpenBLAS. Installing it registers it via
 # update-alternatives as libblas.so.3 / liblapack.so.3 with higher priority than
 # the reference BLAS, so R uses it automatically (several times faster matrix
-# products, e.g. neural-network demos in base R). Thread count can be limited at
-# runtime with OPENBLAS_NUM_THREADS, e.g. when combining it with parallel R workers.
+# products, e.g. neural-network demos in base R). The image defaults to ONE BLAS
+# thread (ENV OPENBLAS_NUM_THREADS=1 near the end, see there for why and how to
+# opt back in to multi-threading).
 # The key is scoped via [signed-by=...] so it authenticates ONLY the CRAN repo
 # (modern apt practice, matching the charm.sh block below), rather than dropping
 # it into trusted.gpg.d where it would be trusted for every repo system-wide.
@@ -465,8 +466,18 @@ RUN printf '\n# ---- slds drop-ins (added by the slds-yolobox image) ----\nfor _
 # .zshrc also exports it as a belt-and-braces for shells that bypass ENV.
 # STARSHIP_CONFIG points starship at the system-wide /etc/starship.toml composed
 # above, so the prompt config survives the home-volume mount over /home/yolo.
+# OPENBLAS_NUM_THREADS=1 (issue #8): by default OpenBLAS uses one thread per
+# visible core in EVERY R process. With process-level parallelism (mlr3 + future,
+# mclapply, foreach) N workers x all-cores threads oversubscribe the CPU and can
+# run slower than the reference BLAS. One thread keeps parallel workloads
+# predictable; single-process matrix-heavy code opts back in with e.g.
+# `OPENBLAS_NUM_THREADS=8 Rscript ...` (must be set before R starts: OpenBLAS
+# reads it at load time, before ~/.Renviron) or, inside a running session,
+# RhpcBLASctl::blas_set_num_threads() (installed via install_packages.R).
+# Set here, in this late cheap layer, so changing it doesn't bust the R cache.
 ENV SHELL=/bin/zsh \
     LC_NUMERIC=C \
+    OPENBLAS_NUM_THREADS=1 \
     STARSHIP_CONFIG=/etc/starship.toml
 
 # ── Image build metadata ─────────────────────────────────────────────────────
