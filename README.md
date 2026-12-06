@@ -108,7 +108,8 @@ What it checks:
   provenance (the SLDS build revision/date + the upstream `finbarr/yolobox` base
   digest it was layered on; see *Image provenance* below).
 - **In-image contract** (probe container) — the default user is `yolo`, `claude`
-  resolves on `PATH`, the core tool stack is present, and `LC_NUMERIC=C`.
+  resolves on `PATH`, the core tool stack is present, R runs on OpenBLAS (`WARN`
+  with the resolved library path otherwise), and `LC_NUMERIC=C`.
 
 It then prints an inventory (informational, never affects the exit code) read from
 the host `~/.claude`: the **Claude Code plugins** installed (name@marketplace +
@@ -258,6 +259,14 @@ non-PPM sources:
 Trade-off: these sources have no date pin, so unlike everything else these two
 **float** with each rebuild. Everything in the main `pkgs` list stays strictly
 PPM-only and date-pinned.
+
+**Build-time smoke test.** Being *installed* doesn't prove a package works: pak
+installs PPM binaries without loading them, so one that needs a missing shared
+library would only fail at `library()` time in a user's box. The end of
+`install_packages.R` therefore **loads every baked package** (all of `pkgs` plus
+the two extras above), each in its own fresh `Rscript`, and fails the build listing
+every package that doesn't load. It also asserts that R's BLAS and LAPACK are
+**OpenBLAS** (see *OpenBLAS and numerical differences* below).
 
 ### Bumping the R snapshot date
 

@@ -30,7 +30,8 @@
 # Failure handling: pak::pak() raises a hard error (non-zero R exit) on
 # resolution / install failure, but we still post-check installed.packages()
 # defensively so a future pak release that downgrades errors to warnings
-# still trips this layer.
+# still trips this layer. Being installed is not enough, though: a smoke test at
+# the very end LOADS every package (and checks R uses OpenBLAS), see there.
 
 Sys.setenv(NOT_CRAN = "true")
 install.packages(
@@ -284,4 +285,61 @@ missing_extra <- setdiff(extra_names, rownames(installed.packages()))
 if (length(missing_extra)) {
     stop("pak::pak() failed for non-PPM extras: ",
          paste(missing_extra, collapse = ", "), call. = FALSE)
+}
+
+# ── Build-time smoke test (issue #7) ────────────────────────────────────────────
+# The checks above only prove packages are INSTALLED. pak installs PPM binaries
+# without ever loading them, so a binary that needs a shared library the image
+# lacks (e.g. a missing system -dev/runtime lib) would pass the build and only
+# fail at library() time in a user's box. So: LOAD every baked package and fail
+# the build, listing every package that does not load.
+#
+# One fresh Rscript PER PACKAGE (in parallel), NOT one session loading them all:
+#   - it mirrors what a user does (library(x) in a fresh session), so a package
+#     can't pass only because another one happened to load its deps first;
+#   - one session loading everything hits R's per-process DLL cap
+#     (R_MAX_NUM_DLLS, default 100) — the full set needs about that many — which
+#     would fail the build for a reason no real session ever runs into.
+# Takes seconds: each child only loads one package and its dependencies.
+smoke_names <- c(pkgs, extra_names)
+rscript <- file.path(R.home("bin"), "Rscript")
+smoke_one <- function(p) {
+    out <- suppressWarnings(system2(
+        rscript,
+        c("-e", shQuote(sprintf(
+            "suppressPackageStartupMessages(loadNamespace(\"%s\"))", p))),
+        stdout = TRUE, stderr = TRUE))
+    status <- attr(out, "status")
+    # NULL = loaded fine; otherwise the child's output (R's error message).
+    if (is.null(status) || identical(status, 0L)) NULL else paste(out, collapse = "\n")
+}
+smoke_res <- parallel::mclapply(smoke_names, smoke_one,
+                                mc.cores = max(1L, parallel::detectCores()))
+names(smoke_res) <- smoke_names
+# mclapply returns a try-error (not NULL) if a forked worker itself dies.
+smoke_failed <- Filter(Negate(is.null), smoke_res)
+if (length(smoke_failed)) {
+    for (p in names(smoke_failed)) {
+        message(sprintf("[install_packages.R] smoke test: '%s' does not load:\n%s",
+                        p, as.character(smoke_failed[[p]])))
+    }
+    stop("smoke test: packages installed but not loadable: ",
+         paste(names(smoke_failed), collapse = ", "), call. = FALSE)
+}
+message(sprintf("[install_packages.R] smoke test: all %d packages load",
+                length(smoke_names)))
+
+# R must use OpenBLAS (#5). Installing libopenblas0-pthread selects it via
+# update-alternatives, but nothing else verifies R actually picked it up (e.g. if
+# a later install re-selected the reference BLAS). Checked in THIS process: the
+# BLAS/LAPACK libraries are bound when R starts, so this is what every R session
+# in the image gets. extSoftVersion() reports the resolved library path, e.g.
+# /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3.
+blas <- extSoftVersion()[["BLAS"]]
+lapack <- La_library()
+message("[install_packages.R] BLAS: ", blas, " | LAPACK: ", lapack)
+if (!grepl("openblas", blas, ignore.case = TRUE) ||
+    !grepl("openblas", lapack, ignore.case = TRUE)) {
+    stop("smoke test: R is not using OpenBLAS (BLAS: ", blas,
+         ", LAPACK: ", lapack, ")", call. = FALSE)
 }

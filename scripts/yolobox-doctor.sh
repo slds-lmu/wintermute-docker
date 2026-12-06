@@ -38,7 +38,8 @@
 #     - identity: local digest, created time, OCI labels, baked SLDS_* provenance
 #       (the SLDS build revision/date + the finbarr/yolobox base digest)
 #     - intrinsic contract via a probe container: default user is 'yolo', Claude
-#       Code resolves in the image, the core tool stack is present, LC_NUMERIC=C
+#       Code resolves in the image, the core tool stack is present, R uses
+#       OpenBLAS (WARN otherwise), LC_NUMERIC=C
 #   Inventory (informational, never affects exit code; read from host ~/.claude):
 #     - installed Claude Code plugins (+ scope) and their marketplaces
 #     - skills available to Claude Code (standalone + currently-installed plugins)
@@ -397,6 +398,19 @@ fi
 for t in R Rscript node npm git rg jq; do
   command -v "$t" >/dev/null 2>&1 && e PASS "tool present: $t" || e WARN "tool missing in image: $t"
 done
+
+# R should run on multi-threaded OpenBLAS (README "OpenBLAS and numerical
+# differences"). The build already fails without it; this shows the resolved
+# library path for older/foreign images. WARN, not FAIL: R still works on the
+# reference BLAS, only slower.
+if command -v Rscript >/dev/null 2>&1; then
+  blas=$(Rscript -e "cat(extSoftVersion()[[\"BLAS\"]])" 2>/dev/null)
+  case "$blas" in
+    *[Oo]pen[Bb][Ll][Aa][Ss]*) e PASS "R uses OpenBLAS: $blas" ;;
+    "") e WARN "could not determine R BLAS library" ;;
+    *) e WARN "R does not use OpenBLAS: $blas" ;;
+  esac
+fi
 
 [ "${LC_NUMERIC:-}" = C ] && e PASS "LC_NUMERIC=C (decimal '"'"'.'"'"' for R)" || e WARN "LC_NUMERIC='"'"'${LC_NUMERIC:-unset}'"'"' (expected C)"
 '
