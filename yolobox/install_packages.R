@@ -257,13 +257,26 @@ with_retries(function() pak::pak("mlr3extralearners", dependencies = NA, ask = F
 # not fetch PPM binaries, hence pre-staging the deps rather than letting remotes
 # pull them as source.) `repos` (r-universe + PPM) covers any stray remainder;
 # dependencies = NA = hard deps only, matching the policy used everywhere else.
+#
+# WHY install_url on the archive tarball, NOT install_github (issue #12):
+# install_github talks to the GitHub REST API (api.github.com) to resolve the
+# package and download the zipball. Unauthenticated, that API allows only 60
+# requests/hour per IP, and shared CI runner IPs regularly exhaust it — the
+# weekly no-cache cron then died on amd64 with "HTTP error 403" on every retry.
+# The plain archive URL (github.com/<repo>/archive/HEAD.tar.gz -> redirects to
+# codeload.github.com, pinned to the default branch's current commit) is NOT an
+# API endpoint and has no such limit, so no token is needed at all — which also
+# keeps the build free of BuildKit secret mounts (the image must build with the
+# legacy builder too). vistool's DESCRIPTION has no `Remotes:` field, so nothing
+# else here touches the API either.
 if (!requireNamespace("remotes", quietly = TRUE)) {
     install.packages("remotes")  # normally present via devtools; be defensive
 }
 with_retries(
-    function() remotes::install_github("slds-lmu/vistool", upgrade = "never",
-                                       dependencies = NA),
-    "vistool install (remotes)")
+    function() remotes::install_url(
+        "https://github.com/slds-lmu/vistool/archive/HEAD.tar.gz",
+        upgrade = "never", dependencies = NA),
+    "vistool install (remotes, archive URL)")
 
 # Post-check by installed package NAME (not the install spec).
 extra_names <- c("mlr3extralearners", "vistool")

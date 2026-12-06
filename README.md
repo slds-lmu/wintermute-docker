@@ -236,8 +236,13 @@ non-PPM sources:
   (not `pak`). `pak` extracts GitHub zipballs through a code path that loads R6 from
   its own private library, whose lazy-load DB is corrupt in this image — so `pak`
   fails deterministically when packaging vistool. `remotes` uses base R's
-  download/unzip/`R CMD INSTALL`, sidestepping pak's private library entirely. Its
-  two system deps are both
+  download/unzip/`R CMD INSTALL`, sidestepping pak's private library entirely. It
+  fetches the repo's **archive tarball** (`github.com/slds-lmu/vistool/archive/HEAD.tar.gz`,
+  i.e. the default branch's current commit) via `remotes::install_url`, *not*
+  `install_github`: the latter goes through the GitHub REST API, whose 60
+  requests/hour limit for callers without a token shared CI runner IPs exhaust
+  (HTTP 403, #12); the archive download is not an API call, so the build needs
+  no GitHub token. Its two system deps are both
   installed in the Dockerfile: **`libmagick++-dev`** (for `magick`, linked at load
   time) and **`chromium`** from the **xtradeb PPA** (for `webshot2`/`chromote`, which
   rasterize htmlwidgets/plotly via a headless browser), with `CHROMOTE_CHROME`
