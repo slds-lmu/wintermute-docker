@@ -163,7 +163,10 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    below).
 7. **Tooling binaries** — `air` (R formatter) and `jarl` (R linter, built on air —
    same cargo-dist installer), `starship` prompt, `yq`, `gitleaks` (secret
-   scanner for git repos/files), `glow`, plus `cspell` (source-code-aware spell
+   scanner for git repos/files), `glow`, `gh-dash` (terminal dashboard for
+   GitHub PRs/issues; run it as **`gh-dash`** — it ships as a plain binary, not a
+   gh extension, so `gh dash` only works after a one-time per-user
+   `gh alias set --shell dash 'gh-dash "$@"'`), plus `cspell` (source-code-aware spell
    checker) and `defuddle` (extracts a web page's main content as clean
    HTML/Markdown), both installed as npm global CLIs.
 8. **Claude Code** — *not* installed or customized here; inherited from the base
@@ -185,7 +188,7 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
 
 > **Reproducibility note.** Only the R package set is date-pinned (PPM snapshot).
 > The non-R binaries fetched from upstream releases — `yq`, `air`, `jarl`,
-> `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `ansible-core` (+ its Galaxy
+> `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `gh-dash`, `ansible-core` (+ its Galaxy
 > collections), and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
 > `releases/latest`, so their versions float with each (no-cache) rebuild. One
 > deliberate exception: `mkdocs-material` is pinned (`MKDOCS_MATERIAL_VERSION`) to

@@ -334,6 +334,28 @@ RUN case "$(dpkg --print-architecture)" in \
         | tar -xz -C /usr/local/bin gitleaks \
     && gitleaks version
 
+# gh-dash: terminal dashboard for GitHub PRs and issues (Go binary, static), to
+# keep an overview of what Claude opened or changed. Recommended by the wiki page
+# on Claude Code + GitHub (slds-lmu/wintermute#74).
+# NOT installed the upstream way (`gh extension install dlvhdr/gh-dash`): that
+# lands in ~/.local/share/gh/extensions, i.e. on the persistent /home/yolo volume,
+# which shadows anything baked there and so never reaches existing boxes. Instead
+# the standalone release binary goes into /usr/local/bin. Consequence: run it as
+# `gh-dash`, not `gh dash` — gh only discovers extensions in its own data dir,
+# never on PATH (and has no system-wide alias config). Users who want `gh dash`
+# can add a per-user alias once: gh alias set --shell dash 'gh-dash "$@"'.
+# Asset names are version-stamped (gh-dash_<tag>_linux-<arch>), so the tag is
+# resolved from the releases/latest redirect (not the rate-limited API), like
+# gitleaks above; floats with @latest. dpkg's amd64/arm64 match the asset
+# suffixes verbatim, as for yq.
+RUN arch="$(dpkg --print-architecture)" \
+    && tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+        https://github.com/dlvhdr/gh-dash/releases/latest | sed 's#.*/tag/##')" \
+    && curl -fsSL -o /usr/local/bin/gh-dash \
+        "https://github.com/dlvhdr/gh-dash/releases/download/${tag}/gh-dash_${tag}_linux-${arch}" \
+    && chmod +x /usr/local/bin/gh-dash \
+    && gh-dash --version
+
 # glow: Charm.sh terminal Markdown renderer. Not in Ubuntu 24.04 noble repos
 # (lands in 25.04+), so we use Charm's official apt repo. The key is scoped
 # via [signed-by=...] so it only authenticates packages from repo.charm.sh
