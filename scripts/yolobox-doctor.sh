@@ -430,21 +430,52 @@ fi
 [ "${LC_NUMERIC:-}" = C ] && e PASS "LC_NUMERIC=C (decimal '"'"'.'"'"' for R)" || e WARN "LC_NUMERIC='"'"'${LC_NUMERIC:-unset}'"'"' (expected C)"
 '
 
-  # Run the probe. --entrypoint sh bypasses the image entrypoint.
-  out=$("$PROBE_RT" run --rm --entrypoint sh "$IMG_REF" -c "$probe" 2>/dev/null)
+  # Run the probe. --entrypoint sh bypasses the image entrypoint. stderr is merged
+  # into stdout (no host temp file needed): the dispatch below only acts on '@@'
+  # protocol lines, and the remaining lines serve as the error excerpt if the
+  # container fails. rc is the runtime's exit status (125/126/127 = the runtime
+  # could not start the container or command; otherwise the probe shell's).
+  out=$("$PROBE_RT" run --rm --entrypoint sh "$IMG_REF" -c "$probe" 2>&1)
+  rc=$?
 
   # Dispatch the probe's findings into our reporters. Here-doc (not a pipe) keeps
-  # the counters in this shell. Non-protocol stray lines are ignored.
+  # the counters in this shell. Non-protocol stray lines are skipped here; n
+  # counts the protocol lines so an empty result can be detected below.
+  n=0
   while IFS="$TAB" read -r kind msg; do
     case "$kind" in
-      @@PASS) pass "$msg" ;;
-      @@WARN) warn "$msg" ;;
-      @@FAIL) fail "$msg" ;;
-      @@INFO) info "$msg" ;;
+      @@PASS) pass "$msg"; n=$((n+1)) ;;
+      @@WARN) warn "$msg"; n=$((n+1)) ;;
+      @@FAIL) fail "$msg"; n=$((n+1)) ;;
+      @@INFO) info "$msg"; n=$((n+1)) ;;
     esac
   done <<EOF
 $out
 EOF
+
+  # A probe that failed or returned nothing must not leave an empty section
+  # (which would let the summary read "0 fail"): an image that cannot run a plain
+  # `sh` will not start a box either, so this is a FAIL.
+  if [ "$rc" -ne 0 ]; then
+    if [ "$n" -gt 0 ]; then
+      fail "probe container failed (exit $rc) after $n finding(s) — image contract only partly verified"
+    else
+      fail "probe container failed (exit $rc) — image contract NOT verified"
+    fi
+  elif [ "$n" -eq 0 ]; then
+    fail "probe container ran but returned no findings — image contract NOT verified"
+  else
+    return 0
+  fi
+  # Show the first few non-protocol output lines (the runtime's / probe's error).
+  excerpt=$(printf '%s\n' "$out" | grep -v '^@@' | grep -v '^[[:space:]]*$' | head -3)
+  if [ -n "$excerpt" ]; then
+    while IFS= read -r l; do info "  $l"; done <<EOF
+$excerpt
+EOF
+  else
+    info "  (no error output from $PROBE_RT)"
+  fi
 }
 
 # =============================================================================

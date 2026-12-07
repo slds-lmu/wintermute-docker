@@ -148,7 +148,9 @@ What it checks:
 - **In-image contract** (probe container) — the default user is `yolo`, `claude`
   resolves on `PATH`, the core tool stack is present, R runs on OpenBLAS (`WARN`
   with the resolved library path otherwise), `OPENBLAS_NUM_THREADS=1`, and
-  `LC_NUMERIC=C`.
+  `LC_NUMERIC=C`. If the probe container fails (e.g. wrong-architecture image,
+  runtime error, full disk) or returns no findings, that is itself a `FAIL`,
+  followed by the first lines of the runtime's error output.
 
 It then prints an inventory (informational, never affects the exit code) read from
 the host `~/.claude`: the **Claude Code plugins** installed (name@marketplace +
