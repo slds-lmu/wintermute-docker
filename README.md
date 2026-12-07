@@ -291,10 +291,18 @@ reproducible, pre-compiled noble binaries instead of source compiles:
 
 ```dockerfile
 # .yolobox.Dockerfile
+USER root
 RUN Rscript -e 'options(repos = c(PPM = "https://packagemanager.posit.co/cran/__linux__/noble/<DATE>")); pak::pak(c("pkgA", "pkgB"))'
+USER yolo
 ```
 
 Notes:
+
+- **`USER root` is required.** The fragment otherwise runs as `yolo`, which cannot
+  write the system library (`/usr/local/lib/R/site-library`, owned by root), and a
+  user library under `$HOME` would be hidden at runtime by the home volume. End
+  with `USER yolo` so the box still drops privileges. See *Per-project
+  customization* → *How the fragment runs*.
 
 - **Pin the date** (`noble/<DATE>`, e.g. `noble/2026-06-21`) for reproducibility;
   using `noble/latest` would let versions float with every rebuild. See *R packages
@@ -446,14 +454,41 @@ builds a cached *derived* image on top of this base:
 | `dockerfile = ".yolobox.Dockerfile"` | a Dockerfile fragment for anything apt can't express |
 | `image = "..."` | point at a fully custom base image |
 
+**How the fragment runs.** yolobox pastes the fragment verbatim after its own
+`FROM <this image>` (plus the `packages` apt step, if any) and builds it with the
+project directory as build context, so `COPY` can pick up project files. It does
+**not** switch users around the fragment, so the fragment runs as **`yolo`** —
+the user this image ends with. Two consequences:
+
+- **System-wide installs need `USER root`.** As `yolo` you cannot write the
+  system R library (`/usr/local/lib/R/site-library`), Python's `site-packages`,
+  or `/usr/local/bin`. Wrap such steps in `USER root` … `USER yolo`, and always
+  **end the fragment with `USER yolo`**, or every box of the project would run as
+  root.
+- **Don't install into `$HOME` in the fragment.** At runtime the persistent
+  `/home/yolo` volume is mounted over the image's home (see *Persistent volume*),
+  so anything the build put there is invisible in the box.
+
 There is no native Python/pip field, so **project-specific Python deps go through
-a Dockerfile fragment**. Since `uv` is already on `PATH`, the whole fragment is
-one line — pin with `--exclude-newer <DATE>` for reproducibility:
+a Dockerfile fragment**. Since `uv` is already on `PATH`, one `RUN` line does
+it — pin with `--exclude-newer <DATE>` for reproducibility:
 
 ```dockerfile
 # .yolobox.Dockerfile
-RUN uv pip install --system --exclude-newer <DATE> <project-packages>
+USER root
+RUN uv pip install --system --break-system-packages --exclude-newer <DATE> <project-packages>
+USER yolo
 ```
+
+`--break-system-packages` is needed because the image keeps Ubuntu's PEP 668
+"externally managed" marker on the system Python, so `uv` refuses a plain
+`--system` install. It's safe here: the packages go into
+`/usr/local/lib/python3.12/dist-packages`, which apt never writes to, so no
+apt-owned file is overwritten (an apt-installed module of the same name is merely
+shadowed). If you'd rather keep the system Python untouched, create a venv at a
+fixed path outside `$HOME` instead (e.g. `uv venv /opt/venv`, install with
+`uv pip install --python /opt/venv/bin/python …`, then
+`ENV PATH=/opt/venv/bin:$PATH`).
 
 See the upstream docs at <https://yolobox.dev/customizing> for the full
 customization, rebuild, and upgrade behavior.
