@@ -11,10 +11,14 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 ├── CLAUDE.md              # rules
 ├── README.md              # this file
 ├── .gitattributes         # forces LF line endings for all text files (Windows checkouts)
+├── cspell.json            # spell-check config (cSpell editor extension / `cspell` CLI)
+├── .cspell/
+│   └── project-words.txt  # project word list referenced by cspell.json
 ├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push),
 │                          #     lint-scripts.yml (shellcheck)
 ├── scripts/
-│   └── yolobox-doctor.sh  # OS-independent read-only diagnostic (run on the host)
+│   ├── yolobox-doctor.sh  # OS-independent read-only diagnostic (run on the host)
+│   └── yolobox-check.sh   # safety + functionality check of a running box (run inside a box)
 └── yolobox/
     ├── Dockerfile         # the image definition
     ├── install_packages.R # R package set + PPM date pin (run from the Dockerfile)
@@ -98,13 +102,26 @@ docker build -t slds-yolobox yolobox
 see *Image provenance*. Those default to `unknown`, so a plain `docker build`
 works.)
 
-## Diagnostics (`scripts/yolobox-doctor.sh`)
+## Diagnostics
+
+Two complementary POSIX `sh` scripts in `scripts/` replace live-debugging a setup
+by hand. Each prints a categorized `PASS`/`WARN`/`FAIL` report:
+
+| script | run where | checks |
+|--------|-----------|--------|
+| `yolobox-doctor.sh` | on the **host** | the launch toolchain, `config.toml`, image identity, and the in-image contract (via a probe container) |
+| `yolobox-check.sh` | **inside** a running box | what yolobox adds at launch: is the box *safe* for an agent with `--dangerously-skip-permissions`, and is it *functional* as a workspace |
+
+Neither is a CI test; CI checks the image itself with `image-check.sh` (see
+*Checks* above).
+
+### Host: `scripts/yolobox-doctor.sh`
 
 A single **OS-independent, read-only** diagnostic anyone can run to produce a
 categorized `PASS`/`WARN`/`FAIL` report — instead of live-debugging the setup by
 hand on each machine.
 
-**Run it from the host.** There is one mode: the host. That's where the launch
+**Run it from the host.** The doctor has one mode: the host. That's where the launch
 toolchain (`yolobox` binary, container runtime, `config.toml`) lives — and the
 host is the only place that can see *all* of it. To check the things that exist
 only *inside* the image, the doctor **reaches in itself** rather than asking you
@@ -152,6 +169,60 @@ instead; see *Checks* above.) It does not mutate
 host state: the image check runs in a throwaway `docker run --rm` probe container
 (ephemeral, auto-removed). Run it from the repo root so the host-side line-ending
 check can find the scripts.
+
+### In-box: `scripts/yolobox-check.sh`
+
+The counterpart to the doctor: a live check of a **running box**, answering two
+questions in one report — can an agent safely run with
+`--dangerously-skip-permissions` in this box, and can it actually get work done?
+
+**Run it inside a box, from the project directory the box was started in**
+(it checks the box and project it runs in; from another project's box, call it
+by its path under the read-only `~/cos` mount):
+
+```sh
+sh scripts/yolobox-check.sh                # full in-box report
+```
+
+It **refuses to run on the host** (`$YOLOBOX` empty → exit 2): its filesystem
+tests deliberately try to write into the read-only mounts, which in a box hits a
+read-only filesystem but on the host would touch real files. Nothing about a
+particular user or machine is hardcoded: paths, mounts and sandbox settings come
+from the yolobox manifest (`/run/yolobox/context.json`, override with
+`$YOLOBOX_CONTEXT_FILE`), with live probes of `$PWD`/`$HOME` as fallback.
+
+What it checks:
+
+- **Containment (safety)** — identity and privilege, filesystem confinement (the
+  project is writable, every read-only mount rejects writes, host dotfiles are
+  invisible), credential isolation (no SSH agent or GPG secret keys), GitHub
+  capability (whether the box's token can push to the project's repo, *measured*
+  by a `git push --dry-run`, not assumed), network egress, and host isolation (no
+  host Docker socket).
+- **Functionality** — the tool stack (R with mlr3/tidyverse/vistool and a
+  `pdflatex` build, so the run takes a while), git identity plus a test commit in a
+  throwaway repo, Claude Code readiness (`claude` on `PATH`, `settings.json`
+  valid, skills, OAuth token), an edit→build→run loop (node, C), environment and
+  resources (disk, `sudo`), and persistence of `$HOME`.
+
+Result levels and exit status:
+
+- **`FAIL`** is reserved for a **broken containment boundary**, so a non-zero exit
+  always means "unsafe — do not use `--dangerously-skip-permissions`".
+- **`WARN`** is either a capability **open by design** (GitHub push, network
+  egress) or a **functionality gap** (e.g. commits would fail, a tool is missing).
+  Review them; tighten `gh_token` / network in `config.toml` if needed.
+- **`INFO`** is neutral context.
+- Exit **0** = no `FAIL` (warns allowed), **1** = at least one containment
+  `FAIL`, **2** = run on the host or bad usage.
+
+What it writes: short-lived probe files (a canary in the project directory, temp
+dirs for the git, LaTeX and build tests), all removed again, and one file it
+**leaves behind on purpose**: the persistence marker `~/.yolobox-check.persist` in
+the box's `$HOME` (skipped in `--scratch` mode). On the next launch it reports
+whether the marker survived, i.e. whether the home volume persists. The GitHub and
+egress checks need network; without it they report undetermined/restricted
+instead of failing.
 
 ## What's installed
 
