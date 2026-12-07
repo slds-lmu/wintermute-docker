@@ -69,7 +69,10 @@ runs only test, so a new push to the same PR cancels the outdated run.
   asserts OpenBLAS (see *Build-time smoke test*). The Dockerfile's **last step**
   runs `yolobox/image-check.sh` as the default user against the finished image:
   the user is `yolo`, the core tools (`claude`, `R`, `Rscript`, `node`, `npm`,
-  `git`, `rg`, `jq`) are on `PATH`, `OPENBLAS_NUM_THREADS=1` and `LC_NUMERIC=C`
+  `git`, `rg`, `jq`) and the CLIs this image adds (`cspell`, `defuddle`, `yq`,
+  `quarto`, …) are on `PATH` **outside `$HOME`** (anything the build puts under
+  `/home/yolo` is hidden by the home volume at runtime, although it works during
+  the build), `OPENBLAS_NUM_THREADS=1` and `LC_NUMERIC=C`
   are set, R still uses OpenBLAS after all later layers, and headless chromium
   starts via `chromote` and renders a page with `webshot2` (vistool's screenshot
   path; loading the packages alone doesn't prove that). Any failure fails the
@@ -284,7 +287,10 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    gh extension, so `gh dash` only works after a one-time per-user
    `gh alias set --shell dash 'gh-dash "$@"'`), plus `cspell` (source-code-aware spell
    checker) and `defuddle` (extracts a web page's main content as clean
-   HTML/Markdown), both installed as npm global CLIs.
+   HTML/Markdown), both installed as npm global CLIs into `/usr/local`. The base
+   image sets npm's global prefix to `~/.npm-global`, which the home volume
+   hides at runtime, so the Dockerfile overrides the prefix for these two
+   installs only. `npm install -g` inside a box still goes to `~/.npm-global`.
 8. **Claude Code** — *not* installed or customized here; inherited from the base
    image as-is. No launch shim, no host↔box bridge, no version check, and the
    self-updater is left enabled (version drift allowed); see *Claude Code* below.

@@ -7,7 +7,9 @@
 #   the finished image breaks what a box user relies on. It asserts the same
 #   facts as the probe in scripts/yolobox-doctor.sh:
 #     - the default user is `yolo`,
-#     - the core tools resolve on PATH (claude, R, Rscript, node, npm, git, rg, jq),
+#     - the core tools (claude, R, Rscript, node, npm, git, rg, jq) and the CLIs
+#       this image adds (cspell, defuddle, yq, quarto, …) resolve on PATH from a
+#       directory OUTSIDE $HOME (the home volume hides $HOME at runtime),
 #     - OPENBLAS_NUM_THREADS=1 and LC_NUMERIC=C are set,
 #     - R's BLAS and LAPACK are OpenBLAS. install_packages.R checks this too, but
 #       BEFORE the later apt layers; this re-checks the final image.
@@ -36,9 +38,43 @@ echo "slds-yolobox image check"
 u=$(id -un 2>/dev/null)
 if [ "$u" = yolo ]; then ok "running as yolo"; else bad "running as '${u:-?}', expected yolo"; fi
 
-# Core tool stack resolves on PATH for the default user.
-for t in claude R Rscript node npm git rg jq; do
-  if command -v "$t" >/dev/null 2>&1; then ok "on PATH: $t"; else bad "missing on PATH: $t"; fi
+# Tools resolve on PATH for the default user, from a directory OUTSIDE $HOME.
+# At runtime yolobox mounts the persistent home volume over /home/yolo, which
+# hides anything the build put there. A plain `command -v` can't catch that: the
+# check runs at build time, when nothing is mounted yet. So only PATH entries
+# outside $HOME count. User installs under ~/.local/bin are skipped, not flagged,
+# so re-running this in a box still works. Lists:
+#   - the core stack (also probed by scripts/yolobox-doctor.sh),
+#   - CLIs this image adds, installed in different ways (npm -g, release binaries,
+#     uv tools, apt). npm's global prefix in the base image is under $HOME
+#     (cspell and defuddle were once hidden that way).
+home=${HOME:-/home/yolo}
+# Print the first executable "$1" found in a PATH entry outside $home; empty if none.
+sys_which() {
+  _old_ifs=$IFS; IFS=:
+  for _d in $PATH; do
+    case "$_d" in
+      /*) ;;                       # absolute entries only
+      *) continue ;;
+    esac
+    case "$_d/" in
+      "$home"/*) continue ;;       # inside the (runtime-shadowed) home
+    esac
+    if [ -x "$_d/$1" ] && [ ! -d "$_d/$1" ]; then IFS=$_old_ifs; printf '%s\n' "$_d/$1"; return 0; fi
+  done
+  IFS=$_old_ifs
+  return 1
+}
+for t in claude R Rscript node npm git rg jq \
+         cspell defuddle yq air jarl starship gitleaks glow gh-dash quarto typst \
+         copier mkdocs ansible; do
+  if p=$(sys_which "$t"); then
+    ok "on PATH outside \$HOME: $p"
+  elif command -v "$t" >/dev/null 2>&1; then
+    bad "$t only under \$HOME ($(command -v "$t")), hidden by the home volume at runtime"
+  else
+    bad "missing on PATH: $t"
+  fi
 done
 
 # Environment defaults set by the Dockerfile's ENV block.

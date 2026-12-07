@@ -432,15 +432,26 @@ RUN install -d -m 0755 /etc/apt/keyrings \
     && apt-get install -y --no-install-recommends glow \
     && rm -rf /var/lib/apt/lists/*
 
+# npm global CLIs: the install prefix MUST be overridden to /usr/local.
+# The base image sets npm's global prefix to /home/yolo/.npm-global, so a plain
+# `npm install -g` here would put the CLI under $HOME, which the persistent
+# /home/yolo volume hides at runtime. The tool then works during the build
+# (`--version` passes) but is missing in every box. NPM_CONFIG_PREFIX is set
+# for these RUN commands only (not as an ENV), so at runtime `npm -g` as `yolo`
+# still goes to the user-writable ~/.npm-global. Result: the CLIs' modules land in
+# /usr/local/lib/node_modules and their launchers in /usr/local/bin.
+# image-check.sh asserts both CLIs resolve on PATH outside $HOME.
+
 # cspell: source-code-aware spell checker (npm global CLI; node/npm from base).
-RUN npm install -g cspell \
+RUN NPM_CONFIG_PREFIX=/usr/local npm install -g cspell \
     && cspell --version
 
 # defuddle: extracts the main content of a web page (article text, metadata) as
 # clean HTML/Markdown; ships a `defuddle` CLI (e.g. `defuddle parse <url> --md`).
-# npm global CLI like cspell; the former separate `defuddle-cli` package is
-# deprecated and merged into `defuddle`. Floats with @latest.
-RUN npm install -g defuddle \
+# npm global CLI like cspell (same /usr/local prefix, see above); the former
+# separate `defuddle-cli` package is deprecated and merged into `defuddle`.
+# Floats with @latest.
+RUN NPM_CONFIG_PREFIX=/usr/local npm install -g defuddle \
     && defuddle --version
 
 # System-wide git config for every user (root + yolo): delta pager wiring plus a
