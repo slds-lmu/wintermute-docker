@@ -4,6 +4,26 @@ FROM ghcr.io/finbarr/yolobox:latest
 # apt / pip / R installs below. Restore the default user at the end.
 USER root
 
+# apt network robustness: retry each failed download up to 5 times and wait up
+# to 120 s for a slow mirror (Acquire::http::* also covers https sources). This
+# is a no-cache build that downloads thousands of .debs (texlive-full alone pulls
+# ~3000), so one transient mirror hiccup would otherwise fail the whole build.
+# Written FIRST so that every apt-get below uses it (issue #23 — it used to sit
+# in the LaTeX block, leaving the three apt blocks before it without retries).
+# The file stays in the image, so in-box `sudo apt-get` and the `packages = [...]`
+# step of derived (.yolobox.toml) images get the same settings.
+RUN printf '%s\n' \
+        'Acquire::Retries "5";' \
+        'Acquire::http::Timeout "120";' \
+        > /etc/apt/apt.conf.d/80-retries
+
+# curl network robustness (same reason): EVERY `curl` in this file passes
+# `--retry 3`, i.e. up to 3 retries with backoff on transient failures (timeouts,
+# HTTP 408/429/5xx). Permanent errors such as a 404 still fail at once (with -f).
+# There is no system-wide curl config to set this once, so keep the flag on any
+# curl you add. Limits: for `curl … | sh` installers it covers only fetching the
+# installer script, not the downloads the script then makes itself.
+
 # Install system packages.
 #
 # NOTE on what NOT to (re-)install here: the upstream ghcr.io/finbarr/yolobox
@@ -137,11 +157,10 @@ RUN apt-get update \
     && chromium --version
 ENV CHROMOTE_CHROME=/usr/bin/chromium
 
-# LaTeX / document toolchain. texlive-full pulls ~3000 .deb
-# files, so add apt retry/timeout config first to survive flaky mirrors.
-RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries \
-    && echo 'Acquire::http::Timeout "120";' >> /etc/apt/apt.conf.d/80-retries \
-    && apt-get update \
+# LaTeX / document toolchain. texlive-full pulls ~3000 .deb files; the apt
+# retry/timeout config written at the top of this file keeps flaky mirrors from
+# failing the build.
+RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         pandoc \
         tidy \
@@ -157,10 +176,10 @@ RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries \
 # API). Arch is derived so the image builds on amd64 + arm64. Installed as a local
 # .deb via `apt-get install` (not `dpkg -i`) so deps resolve; floats with @latest.
 RUN arch="$(dpkg --print-architecture)" \
-    && tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+    && tag="$(curl --retry 3 -fsSLI -o /dev/null -w '%{url_effective}' \
         https://github.com/quarto-dev/quarto-cli/releases/latest | sed 's#.*/tag/##')" \
     && ver="${tag#v}" \
-    && curl -fsSL -o /tmp/quarto.deb \
+    && curl --retry 3 -fsSL -o /tmp/quarto.deb \
         "https://github.com/quarto-dev/quarto-cli/releases/download/${tag}/quarto-${ver}-linux-${arch}.deb" \
     && apt-get update \
     && apt-get install -y --no-install-recommends /tmp/quarto.deb \
@@ -180,7 +199,7 @@ RUN case "$(dpkg --print-architecture)" in \
         arm64) triple=aarch64-unknown-linux-musl ;; \
         *) echo "unsupported arch for typst" >&2; exit 1 ;; \
     esac \
-    && curl -fsSL \
+    && curl --retry 3 -fsSL \
         "https://github.com/typst/typst/releases/latest/download/typst-${triple}.tar.xz" \
         | tar -xJ -C /usr/local/bin --strip-components=1 "typst-${triple}/typst" \
     && typst --version
@@ -196,7 +215,7 @@ RUN case "$(dpkg --print-architecture)" in \
 # (modern apt practice, matching the charm.sh block below), rather than dropping
 # it into trusted.gpg.d where it would be trusted for every repo system-wide.
 RUN install -d -m 0755 /etc/apt/keyrings \
-    && curl -fsSL https://cloud.r-project.org/bin/linux/ubuntu/marutter_pubkey.asc \
+    && curl --retry 3 -fsSL https://cloud.r-project.org/bin/linux/ubuntu/marutter_pubkey.asc \
         -o /etc/apt/keyrings/cran_ubuntu_key.asc \
     && echo "deb [signed-by=/etc/apt/keyrings/cran_ubuntu_key.asc] https://cloud.r-project.org/bin/linux/ubuntu noble-cran40/" \
         > /etc/apt/sources.list.d/cran.list \
@@ -265,14 +284,14 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
 # air: Posit's R formatter (Rust binary). The cargo-dist installer drops the
 # binary at /root/.local/bin/air; move it to /usr/local/bin so every user
 # finds it on PATH, then strip the rc-file edits the installer leaves behind.
-RUN curl -LsSf https://github.com/posit-dev/air/releases/latest/download/air-installer.sh | sh \
+RUN curl --retry 3 -LsSf https://github.com/posit-dev/air/releases/latest/download/air-installer.sh | sh \
     && mv /root/.local/bin/air /usr/local/bin/air \
     && rm -rf /root/.local /root/.config/air \
     && sed -i '/\.local\/bin\/env/d' /root/.zshrc /root/.bashrc /root/.profile 2>/dev/null || true
 
 # jarl: "just another R linter" (Rust binary). Same cargo-dist installer as air
 # above, so we mirror that block: install, move onto PATH, strip its rc-edits.
-RUN curl --proto '=https' --tlsv1.2 -LsSf \
+RUN curl --retry 3 --proto '=https' --tlsv1.2 -LsSf \
         https://github.com/etiennebacher/jarl/releases/latest/download/jarl-installer.sh | sh \
     && mv /root/.local/bin/jarl /usr/local/bin/jarl \
     && rm -rf /root/.local /root/.config \
@@ -304,7 +323,7 @@ RUN echo 'path-include=/usr/share/doc/fzf/examples/*' \
 
 # starship: cross-shell prompt (Rust binary). The plain-text-symbols preset
 # avoids requiring a Nerd Font in the host terminal.
-RUN curl -fsSL https://starship.rs/install.sh \
+RUN curl --retry 3 -fsSL https://starship.rs/install.sh \
         | sh -s -- --yes --bin-dir /usr/local/bin
 
 # yq: YAML/JSON/XML processor (mikefarah/yq, Go binary). Not in Ubuntu apt,
@@ -313,7 +332,7 @@ RUN curl -fsSL https://starship.rs/install.sh \
 # `dpkg --print-architecture` returns amd64 / arm64, which match yq's release
 # asset suffixes verbatim (yq_linux_amd64 / yq_linux_arm64).
 RUN arch="$(dpkg --print-architecture)" \
-    && curl -fsSL -o /usr/local/bin/yq \
+    && curl --retry 3 -fsSL -o /usr/local/bin/yq \
         "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${arch}" \
     && chmod +x /usr/local/bin/yq
 
@@ -327,10 +346,10 @@ RUN case "$(dpkg --print-architecture)" in \
         arm64) arch=arm64 ;; \
         *) echo "unsupported arch for gitleaks" >&2; exit 1 ;; \
     esac \
-    && tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+    && tag="$(curl --retry 3 -fsSLI -o /dev/null -w '%{url_effective}' \
         https://github.com/gitleaks/gitleaks/releases/latest | sed 's#.*/tag/##')" \
     && ver="${tag#v}" \
-    && curl -fsSL \
+    && curl --retry 3 -fsSL \
         "https://github.com/gitleaks/gitleaks/releases/download/${tag}/gitleaks_${ver}_linux_${arch}.tar.gz" \
         | tar -xz -C /usr/local/bin gitleaks \
     && gitleaks version
@@ -350,9 +369,9 @@ RUN case "$(dpkg --print-architecture)" in \
 # gitleaks above; floats with @latest. dpkg's amd64/arm64 match the asset
 # suffixes verbatim, as for yq.
 RUN arch="$(dpkg --print-architecture)" \
-    && tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+    && tag="$(curl --retry 3 -fsSLI -o /dev/null -w '%{url_effective}' \
         https://github.com/dlvhdr/gh-dash/releases/latest | sed 's#.*/tag/##')" \
-    && curl -fsSL -o /usr/local/bin/gh-dash \
+    && curl --retry 3 -fsSL -o /usr/local/bin/gh-dash \
         "https://github.com/dlvhdr/gh-dash/releases/download/${tag}/gh-dash_${tag}_linux-${arch}" \
     && chmod +x /usr/local/bin/gh-dash \
     && gh-dash --version
@@ -362,7 +381,7 @@ RUN arch="$(dpkg --print-architecture)" \
 # via [signed-by=...] so it only authenticates packages from repo.charm.sh
 # (modern apt practice; doesn't globally trust the Charm key for other repos).
 RUN install -d -m 0755 /etc/apt/keyrings \
-    && curl -fsSL https://repo.charm.sh/apt/gpg.key \
+    && curl --retry 3 -fsSL https://repo.charm.sh/apt/gpg.key \
         | gpg --dearmor -o /etc/apt/keyrings/charm.gpg \
     && echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" \
         > /etc/apt/sources.list.d/charm.list \
