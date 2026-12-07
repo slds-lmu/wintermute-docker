@@ -12,11 +12,12 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 ├── LICENSE                # MIT (covers this repo's files, not the software in the image)
 ├── README.md              # this file
 ├── .gitattributes         # forces LF line endings for all text files (Windows checkouts)
+├── air.toml               # R formatter settings (same as the SLDS / mlr-org R repos)
 ├── cspell.json            # spell-check config (cSpell editor extension / `cspell` CLI)
 ├── .cspell/
 │   └── project-words.txt  # project word list referenced by cspell.json
 ├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push),
-│                          #     lint-scripts.yml (shellcheck)
+│                          #     lint.yml (shellcheck, air + jarl, actionlint)
 ├── scripts/
 │   ├── yolobox-doctor.sh  # OS-independent read-only diagnostic (run on the host)
 │   └── yolobox-check.sh   # safety + functionality check of a running box (run inside a box)
@@ -82,10 +83,18 @@ runs only test, so a new push to the same PR cancels the outdated run.
   `sh /usr/local/share/slds-yolobox/image-check.sh`. It covers only what the image
   provides; what yolobox adds at launch (entrypoint, home volume, mounts) is
   checked in a running box by `scripts/yolobox-check.sh`.
-- **Shell lint.** [`.github/workflows/lint-scripts.yml`](.github/workflows/lint-scripts.yml)
-  runs `shellcheck -S warning` on `scripts/*.sh` and `yolobox/*.sh` for pushes and
-  PRs that touch them. It is separate from the image build, so a script-only change
-  is linted in seconds and doesn't trigger the image build.
+- **Lint.** [`.github/workflows/lint.yml`](.github/workflows/lint.yml) runs three
+  quick jobs for pushes and PRs that touch a checked file:
+  - `shellcheck -S warning` on `scripts/*.sh` and `yolobox/*.sh`;
+  - `air format --check` and `jarl check` on the R code (`install_packages.R`).
+    air is the R formatter, with the same settings as the SLDS / mlr-org R repos
+    ([`air.toml`](air.toml)); run `air format .` before committing an R change.
+    jarl is the R linter;
+  - `actionlint` on the workflows (it also runs shellcheck on their `run:` blocks).
+
+  It is separate from the image build, so a lint-only change is checked in
+  seconds and doesn't trigger the image build. The tools float with each run, so a
+  new release can add a rule and flag code that passed before.
 
 **Tags pushed** (default branch): `:latest` (moves every build), `:<git-sha>`
 (immutable per commit), `:YYYY-MM-DD` (dated snapshot).

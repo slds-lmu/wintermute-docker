@@ -1,0 +1,16 @@
+# air.toml — settings for `air`, the R formatter (issue #30).
+#
+# Same settings as the other SLDS / mlr-org R repos (copied from
+# slds-lmu/lecture_service), so R code here follows the group's convention.
+# Applies to every R file in the repo (today: yolobox/install_packages.R).
+# CI checks it with `air format --check .` (.github/workflows/lint.yml);
+# locally, `air format .` reformats in place.
+# To keep a hand-aligned block as is, put `# fmt: skip` on the line above it.
+
+[format]
+line-width = 120                    # max line length
+indent-width = 2                    # 2-space indent, as in mlr3 / lecture_service
+indent-style = "space"
+line-ending = "lf"                  # matches .gitattributes
+persistent-line-breaks = true       # keep existing line breaks when reformatting
+default-exclude = true              # use air's built-in default exclusions

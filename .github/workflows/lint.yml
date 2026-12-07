@@ -1,0 +1,119 @@
+# Purpose: Static checks for the repo's code (issues #17, #30). Three jobs,
+# each finishing in seconds:
+#   - shellcheck — the diagnostics in scripts/ (yolobox-doctor.sh,
+#                  yolobox-check.sh) and the shell scripts shipped into the
+#                  image (yolobox/*.sh);
+#   - r          — air (formatter, settings in air.toml) and jarl (linter) on
+#                  every R file, today yolobox/install_packages.R;
+#   - actionlint — the GitHub workflows themselves (expression typos, bad `if:`
+#                  conditions, and shellcheck on the `run:` blocks).
+# Kept separate from docker-yolobox.yml on purpose: a lint-only change must not
+# trigger the hour-long multi-arch image build. (A change to install_packages.R
+# triggers both: it is linted here AND rebuilt there.)
+#
+# Tool versions float with each run (@latest / releases/latest), like the CLIs
+# in the image: a new release can add a rule and fail a run without any change
+# here. Fix the finding, or pin the version in the step if that gets annoying.
+
+# Display name in the Actions tab and on PR check lists.
+name: Lint
+
+on:
+  # Lint on every push to main and every PR that touches a checked file, the
+  # air config, or any workflow (actionlint covers all of them, this one too).
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "yolobox/*.sh"
+      - "**/*.R"
+      - "air.toml"
+      - ".github/workflows/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "yolobox/*.sh"
+      - "**/*.R"
+      - "air.toml"
+      - ".github/workflows/**"
+  # Manual trigger from the Actions tab.
+  workflow_dispatch:
+
+# Read-only token: the jobs only check out and lint.
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Install from Ubuntu's apt rather than relying on whatever the runner
+      # image happens to ship, so the shellcheck version is predictable.
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck --version
+
+      # Severity `-S warning` fails on warnings and errors only. Info-level
+      # notes (e.g. SC2015 on deliberate `test && pass || warn` one-liners) are
+      # reported but do not fail the run. All scripts in one call; a non-zero
+      # exit fails the job.
+      - name: Run shellcheck
+        run: shellcheck -S warning scripts/*.sh yolobox/*.sh
+
+  r:
+    name: R (air + jarl)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Same cargo-dist installers the Dockerfile uses for the image's air and
+      # jarl. They put the binaries in ~/.local/bin, which is then added to PATH
+      # for the following steps.
+      - name: Install air and jarl
+        run: |
+          curl --retry 3 -LsSf https://github.com/posit-dev/air/releases/latest/download/air-installer.sh | sh
+          curl --retry 3 -LsSf https://github.com/etiennebacher/jarl/releases/latest/download/jarl-installer.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # Formatting: fails if any R file differs from what `air format` would
+      # write (settings in air.toml). To fix, run `air format .` and commit.
+      - name: Check formatting (air)
+        run: |
+          air --version
+          air format --check .
+
+      # Linting: probable mistakes and clumsy idioms (e.g. any(is.na(x)) instead
+      # of anyNA(x)). Fails on any finding.
+      - name: Lint (jarl)
+        run: |
+          jarl --version
+          jarl check .
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Official download script; drops the actionlint binary into the current
+      # directory. actionlint runs the runner's preinstalled shellcheck on every
+      # `run:` block. Deliberate exceptions are marked with a
+      # `# shellcheck disable=...` comment inside the block.
+      - name: Install actionlint
+        run: |
+          curl --retry 3 -fsSL -o download-actionlint.bash \
+            https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash
+          bash download-actionlint.bash
+          ./actionlint -version
+
+      - name: Run actionlint
+        run: ./actionlint -color

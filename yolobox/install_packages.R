@@ -48,14 +48,15 @@
 # Keep the rule identical to the workflow's `prepare` job.
 ppm_date <- Sys.getenv("SLDS_PPM_DATE")
 if (!nzchar(ppm_date)) {
-    today <- as.Date(format(Sys.time(), "%Y-%m-%d", tz = "UTC"))
-    ppm_date <- format(today - as.POSIXlt(today)$wday - 7L)
-    message("[install_packages.R] SLDS_PPM_DATE not set; using calendar rule: ", ppm_date)
+  today <- as.Date(format(Sys.time(), "%Y-%m-%d", tz = "UTC"))
+  ppm_date <- format(today - as.POSIXlt(today)$wday - 7L)
+  message("[install_packages.R] SLDS_PPM_DATE not set; using calendar rule: ", ppm_date)
 }
-if (!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", ppm_date) ||
-    is.na(as.Date(ppm_date, format = "%Y-%m-%d"))) {
-    stop("[install_packages.R] invalid SLDS_PPM_DATE: '", ppm_date,
-         "' (expected YYYY-MM-DD)", call. = FALSE)
+if (
+  !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", ppm_date) ||
+    is.na(as.Date(ppm_date, format = "%Y-%m-%d"))
+) {
+  stop("[install_packages.R] invalid SLDS_PPM_DATE: '", ppm_date, "' (expected YYYY-MM-DD)", call. = FALSE)
 }
 # The single PPM URL; every `repos` setting below uses it, so the main set and the
 # non-PPM extras always resolve against the same snapshot (issue #19).
@@ -64,11 +65,13 @@ message("[install_packages.R] PPM snapshot: ", ppm_url)
 
 Sys.setenv(NOT_CRAN = "true")
 install.packages(
-    "pak",
-    repos = sprintf(
-        "https://r-lib.github.io/p/pak/stable/%s/%s/%s",
-        .Platform$pkgType, R.Version()$os, R.Version()$arch
-    )
+  "pak",
+  repos = sprintf(
+    "https://r-lib.github.io/p/pak/stable/%s/%s/%s",
+    .Platform$pkgType,
+    R.Version()$os,
+    R.Version()$arch
+  )
 )
 # Repair pak's CA bundle so the NON-PPM resolution (GitHub for vistool, r-universe
 # for mlr3extralearners, in the extra step at the bottom) can do TLS.
@@ -94,24 +97,25 @@ install.packages(
 # prints a loud confirmation + sanity-checks the result so a build log shows
 # unambiguously that the repair ran and produced a valid bundle.
 repair_pak_ca <- function() {
-    sys_ca <- "/etc/ssl/certs/ca-certificates.crt"
-    pak_ca <- file.path(find.package("pak"), "curl-ca-bundle.crt")
-    if (!file.exists(sys_ca)) {
-        stop("system CA bundle missing at ", sys_ca,
-             " — is the ca-certificates package installed?", call. = FALSE)
-    }
-    if (!file.copy(sys_ca, pak_ca, overwrite = TRUE)) {
-        stop("could not install system CA bundle into ", pak_ca, call. = FALSE)
-    }
-    # Sanity-check the result is actually a PEM bundle, not a stub/error page.
-    head <- readLines(pak_ca, n = 40, warn = FALSE)
-    if (!any(grepl("BEGIN CERTIFICATE", head, fixed = TRUE))) {
-        stop("installed pak CA bundle at ", pak_ca,
-             " does not look like a PEM bundle", call. = FALSE)
-    }
-    message(sprintf(
-        "[install_packages.R] pak CA bundle repaired: %s -> %s (%d bytes)",
-        sys_ca, pak_ca, file.size(pak_ca)))
+  sys_ca <- "/etc/ssl/certs/ca-certificates.crt"
+  pak_ca <- file.path(find.package("pak"), "curl-ca-bundle.crt")
+  if (!file.exists(sys_ca)) {
+    stop("system CA bundle missing at ", sys_ca, " — is the ca-certificates package installed?", call. = FALSE)
+  }
+  if (!file.copy(sys_ca, pak_ca, overwrite = TRUE)) {
+    stop("could not install system CA bundle into ", pak_ca, call. = FALSE)
+  }
+  # Sanity-check the result is actually a PEM bundle, not a stub/error page.
+  head <- readLines(pak_ca, n = 40, warn = FALSE)
+  if (!any(grepl("BEGIN CERTIFICATE", head, fixed = TRUE))) {
+    stop("installed pak CA bundle at ", pak_ca, " does not look like a PEM bundle", call. = FALSE)
+  }
+  message(sprintf(
+    "[install_packages.R] pak CA bundle repaired: %s -> %s (%d bytes)",
+    sys_ca,
+    pak_ca,
+    file.size(pak_ca)
+  ))
 }
 repair_pak_ca()
 # Make PPM the SOLE repo by REPLACING the repos option outright, rather than
@@ -122,93 +126,95 @@ repair_pak_ca()
 # is the canonical Posit/rocker pattern for the __linux__ binary URL.) pak reads
 # getOption("repos"), so this single PPM entry is the only repo it resolves against.
 options(
-    repos = c(
-        PPM = ppm_url
-    )
+  repos = c(
+    PPM = ppm_url
+  )
 )
+# Hand-aligned per-package comments: keep air from reflowing this list.
+# fmt: skip
 pkgs <- c(
-    # --- general data-science / dev toolkit ---
-    "tidyverse",    # tidyverse: meta-pkg of dplyr/ggplot2/tidyr/readr — standard toolkit
-    "data.table",   # data.table: fast in-memory tabular data manipulation
-    "ggplot2",      # ggplot2: grammar-of-graphics plotting (also bundled in tidyverse)
-    "knitr",        # knitr: dynamic report generation (Rnw / Rmd weaving)
-    "devtools",     # devtools: package-development helpers (install_github, document, check)
-    "RhpcBLASctl",  # RhpcBLASctl: change OpenBLAS threads inside a running session (blas_set_num_threads); the image defaults to OPENBLAS_NUM_THREADS=1, see Dockerfile/README
-    # --- mlr3 ecosystem ---
-    "mlr3",            # mlr3: core machine-learning framework (tasks, learners, resampling)
-    "mlr3misc",        # mlr3misc: internal helper functions shared across the ecosystem
-    "paradox",         # paradox: parameter spaces / hyperparameter definitions
-    "mlr3data",        # mlr3data: example datasets and tasks
-    "mlr3cluster",     # mlr3cluster: clustering learners and tasks
-    "mlr3filters",     # mlr3filters: feature-filter methods for feature selection
-    "mlr3fselect",     # mlr3fselect: wrapper feature selection
-    "mlr3hyperband",   # mlr3hyperband: Hyperband / successive-halving tuners
-    "mlr3inferr",      # mlr3inferr: inference on generalization error
-    "mlr3learners",    # mlr3learners: extra learners (xgboost, ranger, glmnet, lightgbm, ...)
-    "mlr3mbo",         # mlr3mbo: model-based (Bayesian) optimization
-    "mlr3pipelines",   # mlr3pipelines: ML pipelines / preprocessing graphs
-    "mlr3tuning",      # mlr3tuning: hyperparameter tuning
-    "mlr3tuningspaces",# mlr3tuningspaces: predefined tuning search spaces
-    "mlr3viz",         # mlr3viz: autoplot visualizations for mlr3 objects
-    "bbotk",           # bbotk: black-box optimization toolkit (optimizer foundation under mlr3tuning)
-    "libcmaesr",       # libcmaesr: CMA-ES backend of bbotk/mlr3tuning opt("cmaes") / tnr("cmaes") (a bbotk Suggests, so not pulled in by dependencies = NA)
-    "mlr3oml",         # mlr3oml: OpenML integration (fetch tasks/datasets from openml.org)
-    "mlr3measures",    # mlr3measures: standalone performance measures (used directly)
-    # --- plotting / visualization helpers ---
-    "gridExtra",       # gridExtra: arrange multiple grid/ggplot graphics on a page
-    "patchwork",       # patchwork: compose ggplots with +/|/ operators
-    "cowplot",         # cowplot: publication-style ggplot themes + plot composition
-    "GGally",          # GGally: ggplot extensions (pairs plots, ggpairs, ...)
-    "ggpubr",          # ggpubr: ready-made publication-ready ggplot wrappers
-    "ggrepel",         # ggrepel: non-overlapping text/label geoms for ggplot
-    "ggforce",         # ggforce: extra ggplot geoms/facets (zoom, marks, ...)
-    "ggthemes",        # ggthemes: additional ggplot themes and scales
-    "ggnewscale",      # ggnewscale: multiple independent colour/fill scales per ggplot
-    "viridis",         # viridis: perceptually-uniform colour scales
-    "plotly",          # plotly: interactive HTML plots (ggplotly)
-    "scatterplot3d",   # scatterplot3d: base-graphics 3D scatter plots
-    "plot3D",          # plot3D: base-graphics 3D surfaces/scatter
-    "tikzDevice",      # tikzDevice: render R graphics to TikZ for LaTeX slides
-    "gridGraphics",    # gridGraphics: convert base graphics to grid objects (grab plots)
-    "png",             # png: read/write PNG bitmaps (embedding images in slides)
-    "rpart.plot",      # rpart.plot: plot rpart decision trees (CART demos)
-    # --- general stuff
-    "reshape2",        # reshape2: melt/cast reshaping (legacy but used across slides)
-    "plyr",            # plyr: split-apply-combine (legacy; some slides still use it)
-    "microbenchmark",  # microbenchmark: precise timing of short code snippets
-    "reticulate",      # reticulate: run Python from R (Python-in-Rmd slide chunks)
-    # --- ml packages
-    "mlbench",         # mlbench: benchmark ML datasets (used pervasively in examples)
-    "ranger",          # ranger: fast random forests
-    "kernlab",         # kernlab: kernel methods incl. SVMs (ksvm)
-    "e1071",           # e1071: SVMs, naive Bayes, and misc stats utilities
-    "kknn",            # kknn: weighted k-nearest-neighbour learner
-    "party",           # party: conditional-inference trees/forests
-    "partykit",        # partykit: toolkit for recursive partitioning / tree plots
-    "DiceKriging",     # DiceKriging: Gaussian-process/kriging models (MBO demos)
-    "OpenML",          # OpenML: fetch tasks/datasets from openml.org (old-stack API)
-    # --- stats
-    "mvtnorm",         # mvtnorm: multivariate normal/t distributions
-    "kdensity",        # kdensity: flexible kernel density estimation
-    # --- optimization
-    "CVXR",            # CVXR: disciplined convex optimization (CVX-style modelling + solvers)
-    "lpSolve",         # lpSolve: linear / integer programming solver
-    "mco",             # mco: multi-criteria optimization, incl. NSGA-II
-    "emoa",            # emoa: EMOA utilities (non-dominated sorting, crowding distance, hypervolume)
-    # --- vistool runtime deps, pre-staged here as PPM binaries ---
-    # vistool itself installs from GitHub via remotes below, but remotes does NOT
-    # fetch PPM binaries (it would compile these from source). So we install
-    # vistool's heavier hard deps HERE, in the binary PPM solve, and remotes then
-    # only has to build vistool itself (its deps are already present). pak pulls
-    # their own transitive deps (cpp11, AsioHeaders, websocket, …) as binaries too.
-    "magick",          # magick: ImageMagick bindings (links libmagick++-dev)
-    "webshot2",        # webshot2: screenshot htmlwidgets/plotly via headless Chromium
-    "chromote",        # chromote: drive headless Chromium over the DevTools protocol
-    "lhs",             # lhs: Latin hypercube samples (vistool optimization demos)
-    "latex2exp",       # latex2exp: LaTeX axis labels in vistool plots (a vistool Suggests; without it vistool silently falls back to plain-text labels)
-    "rootSolve",       # rootSolve: roots/steady-states of nonlinear systems
-    "ContourFunctions",# ContourFunctions: contour-plot helpers
-    "TestFunctions"    # TestFunctions: standard optimization test functions
+  # --- general data-science / dev toolkit ---
+  "tidyverse",    # tidyverse: meta-pkg of dplyr/ggplot2/tidyr/readr — standard toolkit
+  "data.table",   # data.table: fast in-memory tabular data manipulation
+  "ggplot2",      # ggplot2: grammar-of-graphics plotting (also bundled in tidyverse)
+  "knitr",        # knitr: dynamic report generation (Rnw / Rmd weaving)
+  "devtools",     # devtools: package-development helpers (install_github, document, check)
+  "RhpcBLASctl",  # RhpcBLASctl: change OpenBLAS threads inside a running session (blas_set_num_threads); the image defaults to OPENBLAS_NUM_THREADS=1, see Dockerfile/README
+  # --- mlr3 ecosystem ---
+  "mlr3",            # mlr3: core machine-learning framework (tasks, learners, resampling)
+  "mlr3misc",        # mlr3misc: internal helper functions shared across the ecosystem
+  "paradox",         # paradox: parameter spaces / hyperparameter definitions
+  "mlr3data",        # mlr3data: example datasets and tasks
+  "mlr3cluster",     # mlr3cluster: clustering learners and tasks
+  "mlr3filters",     # mlr3filters: feature-filter methods for feature selection
+  "mlr3fselect",     # mlr3fselect: wrapper feature selection
+  "mlr3hyperband",   # mlr3hyperband: Hyperband / successive-halving tuners
+  "mlr3inferr",      # mlr3inferr: inference on generalization error
+  "mlr3learners",    # mlr3learners: extra learners (xgboost, ranger, glmnet, lightgbm, ...)
+  "mlr3mbo",         # mlr3mbo: model-based (Bayesian) optimization
+  "mlr3pipelines",   # mlr3pipelines: ML pipelines / preprocessing graphs
+  "mlr3tuning",      # mlr3tuning: hyperparameter tuning
+  "mlr3tuningspaces",# mlr3tuningspaces: predefined tuning search spaces
+  "mlr3viz",         # mlr3viz: autoplot visualizations for mlr3 objects
+  "bbotk",           # bbotk: black-box optimization toolkit (optimizer foundation under mlr3tuning)
+  "libcmaesr",       # libcmaesr: CMA-ES backend of bbotk/mlr3tuning opt("cmaes") / tnr("cmaes") (a bbotk Suggests, so not pulled in by dependencies = NA)
+  "mlr3oml",         # mlr3oml: OpenML integration (fetch tasks/datasets from openml.org)
+  "mlr3measures",    # mlr3measures: standalone performance measures (used directly)
+  # --- plotting / visualization helpers ---
+  "gridExtra",       # gridExtra: arrange multiple grid/ggplot graphics on a page
+  "patchwork",       # patchwork: compose ggplots with +/|/ operators
+  "cowplot",         # cowplot: publication-style ggplot themes + plot composition
+  "GGally",          # GGally: ggplot extensions (pairs plots, ggpairs, ...)
+  "ggpubr",          # ggpubr: ready-made publication-ready ggplot wrappers
+  "ggrepel",         # ggrepel: non-overlapping text/label geoms for ggplot
+  "ggforce",         # ggforce: extra ggplot geoms/facets (zoom, marks, ...)
+  "ggthemes",        # ggthemes: additional ggplot themes and scales
+  "ggnewscale",      # ggnewscale: multiple independent colour/fill scales per ggplot
+  "viridis",         # viridis: perceptually-uniform colour scales
+  "plotly",          # plotly: interactive HTML plots (ggplotly)
+  "scatterplot3d",   # scatterplot3d: base-graphics 3D scatter plots
+  "plot3D",          # plot3D: base-graphics 3D surfaces/scatter
+  "tikzDevice",      # tikzDevice: render R graphics to TikZ for LaTeX slides
+  "gridGraphics",    # gridGraphics: convert base graphics to grid objects (grab plots)
+  "png",             # png: read/write PNG bitmaps (embedding images in slides)
+  "rpart.plot",      # rpart.plot: plot rpart decision trees (CART demos)
+  # --- general stuff
+  "reshape2",        # reshape2: melt/cast reshaping (legacy but used across slides)
+  "plyr",            # plyr: split-apply-combine (legacy; some slides still use it)
+  "microbenchmark",  # microbenchmark: precise timing of short code snippets
+  "reticulate",      # reticulate: run Python from R (Python-in-Rmd slide chunks)
+  # --- ml packages
+  "mlbench",         # mlbench: benchmark ML datasets (used pervasively in examples)
+  "ranger",          # ranger: fast random forests
+  "kernlab",         # kernlab: kernel methods incl. SVMs (ksvm)
+  "e1071",           # e1071: SVMs, naive Bayes, and misc stats utilities
+  "kknn",            # kknn: weighted k-nearest-neighbour learner
+  "party",           # party: conditional-inference trees/forests
+  "partykit",        # partykit: toolkit for recursive partitioning / tree plots
+  "DiceKriging",     # DiceKriging: Gaussian-process/kriging models (MBO demos)
+  "OpenML",          # OpenML: fetch tasks/datasets from openml.org (old-stack API)
+  # --- stats
+  "mvtnorm",         # mvtnorm: multivariate normal/t distributions
+  "kdensity",        # kdensity: flexible kernel density estimation
+  # --- optimization
+  "CVXR",            # CVXR: disciplined convex optimization (CVX-style modelling + solvers)
+  "lpSolve",         # lpSolve: linear / integer programming solver
+  "mco",             # mco: multi-criteria optimization, incl. NSGA-II
+  "emoa",            # emoa: EMOA utilities (non-dominated sorting, crowding distance, hypervolume)
+  # --- vistool runtime deps, pre-staged here as PPM binaries ---
+  # vistool itself installs from GitHub via remotes below, but remotes does NOT
+  # fetch PPM binaries (it would compile these from source). So we install
+  # vistool's heavier hard deps HERE, in the binary PPM solve, and remotes then
+  # only has to build vistool itself (its deps are already present). pak pulls
+  # their own transitive deps (cpp11, AsioHeaders, websocket, …) as binaries too.
+  "magick",          # magick: ImageMagick bindings (links libmagick++-dev)
+  "webshot2",        # webshot2: screenshot htmlwidgets/plotly via headless Chromium
+  "chromote",        # chromote: drive headless Chromium over the DevTools protocol
+  "lhs",             # lhs: Latin hypercube samples (vistool optimization demos)
+  "latex2exp",       # latex2exp: LaTeX axis labels in vistool plots (a vistool Suggests; without it vistool silently falls back to plain-text labels)
+  "rootSolve",       # rootSolve: roots/steady-states of nonlinear systems
+  "ContourFunctions",# ContourFunctions: contour-plot helpers
+  "TestFunctions"    # TestFunctions: standard optimization test functions
 )
 # Network robustness. This is a NO-CACHE build that downloads ~280 packages from
 # PPM (plus r-universe/GitHub below) on every rebuild, so an occasional transient
@@ -219,26 +225,31 @@ pkgs <- c(
 # We also raise the download timeout from R's stingy 60s default.
 options(timeout = max(getOption("timeout"), 300L))
 with_retries <- function(do, what, tries = 3L, sleep = 15) {
-    for (i in seq_len(tries)) {
-        ok <- tryCatch({ do(); TRUE }, error = function(e) {
-            message(sprintf("[install_packages.R] %s: attempt %d/%d failed: %s",
-                            what, i, tries, conditionMessage(e)))
-            FALSE
-        })
-        if (ok) return(invisible(TRUE))
-        if (i < tries) Sys.sleep(sleep)
+  for (i in seq_len(tries)) {
+    ok <- tryCatch(
+      {
+        do()
+        TRUE
+      },
+      error = function(e) {
+        message(sprintf("[install_packages.R] %s: attempt %d/%d failed: %s", what, i, tries, conditionMessage(e)))
+        FALSE
+      }
+    )
+    if (ok) {
+      return(invisible(TRUE))
     }
-    stop(sprintf("[install_packages.R] %s: failed after %d attempts", what, tries),
-         call. = FALSE)
+    if (i < tries) Sys.sleep(sleep)
+  }
+  stop(sprintf("[install_packages.R] %s: failed after %d attempts", what, tries), call. = FALSE)
 }
 
 # dependencies = NA -> hard deps only (Depends/Imports/LinkingTo), no Suggests.
 # See the repository-policy note above for why Suggests are excluded.
-with_retries(function() pak::pak(pkgs, dependencies = NA, ask = FALSE),
-             "main PPM package install")
+with_retries(function() pak::pak(pkgs, dependencies = NA, ask = FALSE), "main PPM package install")
 missing <- setdiff(pkgs, rownames(installed.packages()))
 if (length(missing)) {
-    stop("pak::pak() failed for: ", paste(missing, collapse = ", "), call. = FALSE)
+  stop("pak::pak() failed for: ", paste(missing, collapse = ", "), call. = FALSE)
 }
 
 # ── Packages NOT on CRAN/PPM — documented exception to the PPM-only policy ──────
@@ -259,10 +270,10 @@ if (length(missing)) {
 #   - webshot2/chromote launch a headless browser to rasterize htmlwidgets/plotly ->
 #     chromium (from the xtradeb PPA, multi-arch), with CHROMOTE_CHROME pointing at it.
 options(
-    repos = c(
-        mlrorg = "https://mlr-org.r-universe.dev",
-        PPM    = ppm_url
-    )
+  repos = c(
+    mlrorg = "https://mlr-org.r-universe.dev",
+    PPM = ppm_url
+  )
 )
 # Re-assert the CA repair right before the only pak solve that needs it (the
 # non-PPM r-universe query), in case anything above rewrote pak's cert file.
@@ -270,8 +281,7 @@ repair_pak_ca()
 # mlr3extralearners: from the mlr-org r-universe, via pak. It arrives as an
 # r-universe tar source, which pak extracts on the tar path — NOT the GitHub-zip
 # path that is broken below — so pak handles it fine.
-with_retries(function() pak::pak("mlr3extralearners", dependencies = NA, ask = FALSE),
-             "mlr3extralearners install")
+with_retries(function() pak::pak("mlr3extralearners", dependencies = NA, ask = FALSE), "mlr3extralearners install")
 
 # vistool: from GitHub, installed with REMOTES — deliberately NOT pak. WHY:
 # pak extracts GitHub zipballs via zip::unzip_process(), which loads R6 from pak's
@@ -301,21 +311,29 @@ with_retries(function() pak::pak("mlr3extralearners", dependencies = NA, ask = F
 # legacy builder too). vistool's DESCRIPTION has no `Remotes:` field, so nothing
 # else here touches the API either.
 if (!requireNamespace("remotes", quietly = TRUE)) {
-    install.packages("remotes")  # normally present via devtools; be defensive
+  install.packages("remotes") # normally present via devtools; be defensive
 }
 with_retries(
-    function() remotes::install_url(
-        "https://github.com/slds-lmu/vistool/archive/HEAD.tar.gz",
-        upgrade = "never", dependencies = NA),
-    "vistool install (remotes, archive URL)")
+  function() {
+    remotes::install_url(
+      "https://github.com/slds-lmu/vistool/archive/HEAD.tar.gz",
+      upgrade = "never",
+      dependencies = NA
+    )
+  },
+  "vistool install (remotes, archive URL)"
+)
 
 # Post-check by installed package NAME (not the install spec).
 extra_names <- c("mlr3extralearners", "vistool")
 missing_extra <- setdiff(extra_names, rownames(installed.packages()))
 if (length(missing_extra)) {
-    stop("non-PPM extras failed to install (mlr3extralearners via pak, ",
-         "vistool via remotes): ",
-         paste(missing_extra, collapse = ", "), call. = FALSE)
+  stop(
+    "non-PPM extras failed to install (mlr3extralearners via pak, ",
+    "vistool via remotes): ",
+    paste(missing_extra, collapse = ", "),
+    call. = FALSE
+  )
 }
 
 # ── Build-time smoke test (issue #7) ────────────────────────────────────────────
@@ -335,30 +353,33 @@ if (length(missing_extra)) {
 smoke_names <- c(pkgs, extra_names)
 rscript <- file.path(R.home("bin"), "Rscript")
 smoke_one <- function(p) {
-    out <- suppressWarnings(system2(
-        rscript,
-        c("-e", shQuote(sprintf(
-            "suppressPackageStartupMessages(loadNamespace(\"%s\"))", p))),
-        stdout = TRUE, stderr = TRUE))
-    status <- attr(out, "status")
-    # NULL = loaded fine; otherwise the child's output (R's error message).
-    if (is.null(status) || identical(status, 0L)) NULL else paste(out, collapse = "\n")
+  out <- suppressWarnings(system2(
+    rscript,
+    c(
+      "-e",
+      shQuote(sprintf(
+        "suppressPackageStartupMessages(loadNamespace(\"%s\"))",
+        p
+      ))
+    ),
+    stdout = TRUE,
+    stderr = TRUE
+  ))
+  status <- attr(out, "status")
+  # NULL = loaded fine; otherwise the child's output (R's error message).
+  if (is.null(status) || identical(status, 0L)) NULL else paste(out, collapse = "\n")
 }
-smoke_res <- parallel::mclapply(smoke_names, smoke_one,
-                                mc.cores = max(1L, parallel::detectCores()))
+smoke_res <- parallel::mclapply(smoke_names, smoke_one, mc.cores = max(1L, parallel::detectCores()))
 names(smoke_res) <- smoke_names
 # mclapply returns a try-error (not NULL) if a forked worker itself dies.
 smoke_failed <- Filter(Negate(is.null), smoke_res)
 if (length(smoke_failed)) {
-    for (p in names(smoke_failed)) {
-        message(sprintf("[install_packages.R] smoke test: '%s' does not load:\n%s",
-                        p, as.character(smoke_failed[[p]])))
-    }
-    stop("smoke test: packages installed but not loadable: ",
-         paste(names(smoke_failed), collapse = ", "), call. = FALSE)
+  for (p in names(smoke_failed)) {
+    message(sprintf("[install_packages.R] smoke test: '%s' does not load:\n%s", p, as.character(smoke_failed[[p]])))
+  }
+  stop("smoke test: packages installed but not loadable: ", paste(names(smoke_failed), collapse = ", "), call. = FALSE)
 }
-message(sprintf("[install_packages.R] smoke test: all %d packages load",
-                length(smoke_names)))
+message(sprintf("[install_packages.R] smoke test: all %d packages load", length(smoke_names)))
 
 # R must use OpenBLAS (#5). Installing libopenblas0-pthread selects it via
 # update-alternatives, but nothing else verifies R actually picked it up (e.g. if
@@ -369,8 +390,9 @@ message(sprintf("[install_packages.R] smoke test: all %d packages load",
 blas <- extSoftVersion()[["BLAS"]]
 lapack <- La_library()
 message("[install_packages.R] BLAS: ", blas, " | LAPACK: ", lapack)
-if (!grepl("openblas", blas, ignore.case = TRUE) ||
-    !grepl("openblas", lapack, ignore.case = TRUE)) {
-    stop("smoke test: R is not using OpenBLAS (BLAS: ", blas,
-         ", LAPACK: ", lapack, ")", call. = FALSE)
+if (
+  !grepl("openblas", blas, ignore.case = TRUE) ||
+    !grepl("openblas", lapack, ignore.case = TRUE)
+) {
+  stop("smoke test: R is not using OpenBLAS (BLAS: ", blas, ", LAPACK: ", lapack, ")", call. = FALSE)
 }

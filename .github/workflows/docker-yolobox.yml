@@ -46,7 +46,7 @@ on:
     branches: [main]
     # Path filter: don't burn CI minutes when the change is unrelated to the
     # image (e.g. scripts/, README.md, cspell.json; scripts/ is linted by
-    # lint-scripts.yml instead).
+    # lint.yml instead).
     paths:
       - "yolobox/**"
       - ".github/workflows/docker-yolobox.yml"
@@ -334,7 +334,10 @@ jobs:
       #       IMAGE@sha256:<amd64-digest> IMAGE@sha256:<arm64-digest>
       - name: Create and push multi-arch manifest
         working-directory: /tmp/digests
+        # Both $(...) are left unquoted ON PURPOSE: they must split into
+        # separate `-t <tag>` arguments and digest references (SC2046).
         run: |
+          # shellcheck disable=SC2046
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf '${{ env.IMAGE }}@sha256:%s ' *)
