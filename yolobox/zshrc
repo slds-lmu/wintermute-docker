@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# Interactive zsh config shipped in the slds-tools yolobox image.
+# Interactive zsh config shipped in the slds-yolobox image.
 # Ported from sysadmin/stow/shell/.zshrc, trimmed to what works inside the
 # container (no cargo / wl-clipboard / host-specific PATH bits).
 #

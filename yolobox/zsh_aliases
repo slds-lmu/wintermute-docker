@@ -1,6 +1,9 @@
-# ~/.zsh_aliases — sourced by ~/.zshrc.
+# zsh_aliases — installed as /etc/zsh/zsh_aliases and sourced by the system
+# zsh config /etc/zsh/zshrc.d/10-slds.zsh (this repo's zshrc). A per-user
+# ~/.zsh_aliases, if present in the home volume, is sourced after it as an
+# override.
 # Aliases + small helper functions. Ported from sysadmin/stow/shell/.zsh_aliases,
-# trimmed to what's relevant inside the slds-tools yolobox image.
+# trimmed to what's relevant inside the slds-yolobox image.
 
 # ---- basic ls / fs ----
 alias ll='ls -lh'

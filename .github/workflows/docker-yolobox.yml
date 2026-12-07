@@ -39,7 +39,8 @@ on:
     # Restrict to the default branch; feature-branch pushes don't run.
     branches: [main]
     # Path filter: don't burn CI minutes when the change is unrelated to the
-    # image (e.g. publs/, repo-level READMEs, AGENTS.md).
+    # image (e.g. scripts/, README.md, cspell.json; scripts/ is linted by
+    # lint-scripts.yml instead).
     paths:
       - "yolobox/**"
       - ".github/workflows/docker-yolobox.yml"

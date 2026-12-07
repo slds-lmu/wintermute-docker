@@ -1,5 +1,8 @@
-# starship-extra.toml — appended onto starship's `plain-text-symbols` preset
-# at build time to produce /home/yolo/.config/starship.toml.
+# starship-extra.toml — deep-merged (with yq) onto starship's
+# `plain-text-symbols` preset at build time to produce /etc/starship.toml,
+# which ENV STARSHIP_CONFIG points starship at. Merged, not appended: both
+# files define a `[directory]` table, and a duplicate table header would make
+# starship reject the whole config (see the Dockerfile's shell-setup block).
 #
 # Why split: the preset replaces Nerd Font glyphs with text so the prompt
 # renders on any terminal (no Nerd Font assumption). These overrides layer

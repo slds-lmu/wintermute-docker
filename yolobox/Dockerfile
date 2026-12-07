@@ -540,9 +540,10 @@ ENV SHELL=/bin/zsh \
 # are actually recoverable later: WHICH commit this SLDS image was built from,
 # WHEN, and WHICH upstream finbarr/yolobox base it was layered on. Without this
 # the base digest is unknowable after the fact (the `FROM` tag floats and the
-# built image records nothing about what `:latest` resolved to). yolobox-doctor.sh
-# surfaces these (in-box from the ENV below, on the host via `docker image
-# inspect`). CI fills the args in (see .github/workflows/docker-yolobox.yml);
+# built image records nothing about what `:latest` resolved to). Inside a box
+# they are plain environment variables (`env | grep SLDS_`); on the host,
+# yolobox-doctor.sh reads the same ENV from the image config via `docker image
+# inspect`. CI fills the args in (see .github/workflows/docker-yolobox.yml);
 # all default to "unknown" so a plain `docker build yolobox` — no buildx, no CI —
 # still succeeds.
 #   SLDS_IMAGE_REVISION — git commit this image was built from (the SLDS version)
@@ -556,16 +557,17 @@ ARG SLDS_IMAGE_REVISION=unknown
 ARG SLDS_IMAGE_CREATED=unknown
 ARG SLDS_BASE_IMAGE=ghcr.io/finbarr/yolobox:latest
 ARG SLDS_BASE_DIGEST=unknown
-# ENV: the in-box read path. A running container cannot inspect its OWN image's
-# labels without the container runtime (which the box does not get), but ENV
-# baked here is always present in the container's environment, so the doctor can
-# read it directly inside the box.
+# ENV: readable from both sides. A running container cannot inspect its OWN
+# image's labels without the container runtime (which the box does not get), but
+# ENV baked here is always present in the container's environment, so a user in
+# a box can read it directly. On the host, yolobox-doctor.sh reads these same
+# ENV entries from the image config (`docker image inspect` .Config.Env).
 ENV SLDS_IMAGE_REVISION=${SLDS_IMAGE_REVISION} \
     SLDS_IMAGE_CREATED=${SLDS_IMAGE_CREATED} \
     SLDS_BASE_IMAGE=${SLDS_BASE_IMAGE} \
     SLDS_BASE_DIGEST=${SLDS_BASE_DIGEST}
-# LABELs: the host read path — standard OCI keys surfaced by `docker image
-# inspect`. org.opencontainers.image.base.{name,digest} are the OCI-blessed way
+# LABELs: standard OCI keys surfaced by `docker image inspect`, for registries
+# and other tooling that look for them. org.opencontainers.image.base.{name,digest} are the OCI-blessed way
 # to record the upstream base an image derives from.
 LABEL org.opencontainers.image.title="slds-yolobox" \
       org.opencontainers.image.source="https://github.com/slds-lmu/wintermute-docker" \

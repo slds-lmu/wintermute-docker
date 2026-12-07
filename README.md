@@ -1,4 +1,4 @@
-# slds-tools Docker images
+# wintermute-docker: SLDS container images
 
 This repository builds the project's container images. Today that is a single
 image — **yolobox** — a data-science / dev sandbox layered on top of the upstream
@@ -331,8 +331,9 @@ both arch legs, so every per-arch image carries identical provenance.
 We ship a curated stack of R packages (the mlr3 ecosystem, the tidyverse, and the
 plotting / EDA / learner / dataset packages the SLDS lectures use), installed by
 **`install_packages.R`** using `pak` and PPM, as pre-compiled noble binaries from a
-**date-pinned snapshot**. The pinned date is the `noble/<DATE>` line in
-`install_packages.R`.
+**date-pinned snapshot**. The pinned date is in the PPM URL defined once as
+`ppm_url` near the top of `install_packages.R` (`…/noble/<DATE>`); every repo
+setting in the script uses that variable.
 
 **One documented exception to PPM-only.** Two packages the lectures use are not on
 CRAN/PPM, so they can't come from the date-pinned snapshot. They install in a
@@ -375,9 +376,9 @@ every package that doesn't load. It also asserts that R's BLAS and LAPACK are
 ### Bumping the R snapshot date
 
 The weekly cron bumps this pin automatically: it rewrites the `noble/<DATE>`
-line in `install_packages.R` to T-7 days, rebuilds no-cache, and commits the
-change back to `main` (see the workflow section above). To bump out of cycle,
-edit that line yourself and rebuild.
+in the `ppm_url` line of `install_packages.R` to T-7 days, rebuilds no-cache, and
+commits the change back to `main` (see the workflow section above). To bump out
+of cycle, edit the date in that one line yourself and rebuild.
 
 ### Per-project R packages
 

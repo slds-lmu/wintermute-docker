@@ -1,4 +1,4 @@
-# Install the R packages baked into the slds-tools default image.
+# Install the R packages baked into the slds-yolobox image.
 # Run from the Dockerfile via `Rscript install_packages.R`.
 #
 # Uses pak to resolve and install binary packages from PPM only.
@@ -6,8 +6,9 @@
 # Repository policy:
 #   - PPM (Posit Public Package Manager) is the SOLE repo: a CRAN mirror serving
 #     pre-compiled noble binaries from a date-pinned snapshot (not `latest`).
-#     Bump the date below to pick up newer R packages; see README for the
-#     full rationale and bump procedure.
+#     The snapshot URL is defined ONCE, in `ppm_url` below; bump its date to
+#     pick up newer R packages. See README for the full rationale and bump
+#     procedure.
 # We install HARD dependencies only (Depends / Imports / LinkingTo), via
 # dependencies = NA below — NOT Suggests. Reason: every hard dependency of the
 # list is on CRAN and therefore in PPM, but some *Suggests* are not. Notably
@@ -32,6 +33,14 @@
 # defensively so a future pak release that downgrades errors to warnings
 # still trips this layer. Being installed is not enough, though: a smoke test at
 # the very end LOADS every package (and checks R uses OpenBLAS), see there.
+
+# PPM snapshot: the single place the date pin lives. Every `repos` setting below
+# uses this variable, so a bump (by hand or by the weekly cron's sed on the
+# noble/YYYY-MM-DD pattern) changes the main set and the non-PPM extras together
+# and they can never resolve against different snapshots (issue #19). Keep the
+# literal date on this line only: the workflow's sed rewrites every
+# noble/<date> match in this file, and its grep check needs this one to exist.
+ppm_url <- "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-15"
 
 Sys.setenv(NOT_CRAN = "true")
 install.packages(
@@ -94,7 +103,7 @@ repair_pak_ca()
 # getOption("repos"), so this single PPM entry is the only repo it resolves against.
 options(
     repos = c(
-        PPM = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-15"
+        PPM = ppm_url
     )
 )
 pkgs <- c(
@@ -184,7 +193,7 @@ pkgs <- c(
 # Network robustness. This is a NO-CACHE build that downloads ~280 packages from
 # PPM (plus r-universe/GitHub below) on every rebuild, so an occasional transient
 # blip on a SINGLE package download (e.g. "Failed to download backports …") would
-# otherwise fail the whole image build / daily cron. with_retries() re-runs an
+# otherwise fail the whole image build / weekly cron. with_retries() re-runs an
 # install a few times on error; pak and remotes are idempotent (a re-run keeps
 # already-installed packages and only retries what's missing), so this is safe.
 # We also raise the download timeout from R's stingy 60s default.
@@ -232,7 +241,7 @@ if (length(missing)) {
 options(
     repos = c(
         mlrorg = "https://mlr-org.r-universe.dev",
-        PPM    = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-15"
+        PPM    = ppm_url
     )
 )
 # Re-assert the CA repair right before the only pak solve that needs it (the
@@ -284,7 +293,8 @@ with_retries(
 extra_names <- c("mlr3extralearners", "vistool")
 missing_extra <- setdiff(extra_names, rownames(installed.packages()))
 if (length(missing_extra)) {
-    stop("pak::pak() failed for non-PPM extras: ",
+    stop("non-PPM extras failed to install (mlr3extralearners via pak, ",
+         "vistool via remotes): ",
          paste(missing_extra, collapse = ", "), call. = FALSE)
 }
 
