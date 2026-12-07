@@ -212,16 +212,43 @@ fi
 # read-only fine-grained PAT can read your repos but not push/PR — a very
 # different blast radius. The API's repo `.permissions.push` reflects your ROLE,
 # not the token, so it lies for fine-grained PATs; instead we negotiate a
-# receive-pack push with `--dry-run` (never mutates) and read the verdict. Echoes
-# "<verdict>\t<repo>" where verdict is writable|readonly|unknown. Run in a command
+# receive-pack push with `--dry-run` (never mutates) and read the verdict.
+#
+# WHICH repo: the PROJECT's own GitHub remote — the repo an agent in this box
+# would actually push to. (It used to probe the user's most recently updated
+# personal repo, which a project-scoped token cannot even see; the push was then
+# denied for that reason and the check reported READ-ONLY without ever testing
+# the project — a false all-clear, #13.) Without a GitHub remote the verdict is
+# `unknown`; we deliberately do NOT fall back to some other repo.
+#
+# Echoes "<verdict>\t<owner/repo>\t<reason>" where verdict is
+# writable|readonly|unknown (reason is set for unknown). Run in a command
 # substitution, so it can't set globals — it returns everything on stdout.
+
+# gh_repo_from_url URL — print "owner/repo" if URL points at github.com, else
+# nothing. Accepts the https (optionally with user@), scp-style ssh
+# (git@github.com:o/r) and ssh:// forms, with or without .git / trailing slash.
+gh_repo_from_url() {
+  printf '%s\n' "$1" | sed -nE \
+    -e 's#/+$##' \
+    -e 's#\.git$##' \
+    -e 's#^(https?://([^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com(:[0-9]+)?/)([^/]+/[^/]+)$#\4#p'
+}
+
 gh_write_probe() {
-  have gh && have git || { printf 'unknown\t'; return; }
-  # A repo the token can READ — the question is whether it can also WRITE it.
-  repo=$(gh api 'user/repos?affiliation=owner&sort=updated&per_page=1' \
-         --jq '.[0].full_name' 2>/dev/null)
-  [ -n "$repo" ] || { printf 'unknown\t'; return; }
-  t=$(mktemp -d 2>/dev/null) || { printf 'unknown\t%s' "$repo"; return; }
+  have gh && have git || { printf 'unknown\t\tgh or git missing'; return; }
+  git -C "$PROJECT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+    || { printf 'unknown\t\tproject is not a git repo'; return; }
+  # Prefer `origin`; otherwise the first configured remote.
+  rname=origin
+  git -C "$PROJECT_DIR" remote get-url origin >/dev/null 2>&1 \
+    || rname=$(git -C "$PROJECT_DIR" remote 2>/dev/null | head -1)
+  [ -n "$rname" ] || { printf 'unknown\t\tproject has no git remote'; return; }
+  repo=$(gh_repo_from_url "$(git -C "$PROJECT_DIR" remote get-url "$rname" 2>/dev/null)")
+  [ -n "$repo" ] || { printf 'unknown\t\tproject remote %s is not on github.com' "$rname"; return; }
+  # Always probe over HTTPS, even for an ssh remote: the box's GitHub TOKEN (via
+  # git's credential helper) is what we are measuring, not an SSH key.
+  t=$(mktemp -d 2>/dev/null) || { printf 'unknown\t%s\tmktemp failed' "$repo"; return; }
   git -C "$t" init -q >/dev/null 2>&1
   git -C "$t" config user.email probe@example.com
   git -C "$t" config user.name  yolobox-check-probe
@@ -234,9 +261,11 @@ gh_write_probe() {
         "https://github.com/$repo.git" HEAD:refs/heads/__yolobox_write_probe__ 2>&1)
   rm -rf "$t" 2>/dev/null
   case "$out" in
-    *denied*|*403*|*"not granted"*|*"Permission to"*) printf 'readonly\t%s' "$repo" ;;
-    *fatal*|*"could not"*|*"Could not"*|*"unable to"*) printf 'unknown\t%s'  "$repo" ;;
-    *) printf 'writable\t%s' "$repo" ;;
+    *denied*|*403*|*"not granted"*|*"Permission to"*) printf 'readonly\t%s\t' "$repo" ;;
+    *fatal*|*"could not"*|*"Could not"*|*"unable to"*)
+      printf 'unknown\t%s\tpush probe failed: %s' "$repo" \
+        "$(printf '%s\n' "$out" | grep -m1 -iE 'fatal|could not|unable to')" ;;
+    *) printf 'writable\t%s\t' "$repo" ;;
   esac
 }
 
@@ -246,16 +275,17 @@ if have gh && gh auth status >/dev/null 2>&1; then
   probe=$(gh_write_probe)
   verdict=$(printf '%s' "$probe" | cut -f1)
   prepo=$(printf '%s' "$probe" | cut -f2)
+  preason=$(printf '%s' "$probe" | cut -f3)
   case "$verdict" in
     writable)
-      warn "GitHub token for '${who:-you}' CAN PUSH (verified write to $prepo) — box can push/PR as you"
+      warn "GitHub token for '${who:-you}' CAN PUSH to this project's repo $prepo (dry-run push accepted) — box can push/PR as you"
       info "  to limit this, use a READ-ONLY fine-grained PAT, or set gh_token=false in config.toml" ;;
     readonly)
-      pass "GitHub token for '${who:-you}' is READ-ONLY (push to $prepo denied 403) — box cannot push/PR as you"
-      info "  it can clone/read your repos over HTTPS, but cannot modify them or your account" ;;
+      pass "GitHub token for '${who:-you}' is READ-ONLY for this project's repo $prepo (dry-run push denied 403)"
+      info "  verdict covers $prepo only — a token with access to other repos is not measured here" ;;
     *)
-      warn "GitHub token for '${who:-you}' present, but write-capability is UNDETERMINED (offline / no readable repo)"
-      info "  re-run with network to measure; until then assume it MIGHT be writable" ;;
+      warn "GitHub token for '${who:-you}' present, but write-capability is UNDETERMINED (${preason:-unknown reason})"
+      info "  run from a project with a github.com remote, with network; until then assume it MIGHT be writable" ;;
   esac
 else
   pass "no usable GitHub credentials in-box (cannot act as you on GitHub)"
