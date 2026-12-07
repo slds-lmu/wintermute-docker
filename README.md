@@ -21,7 +21,7 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 │   └── yolobox-check.sh   # safety + functionality check of a running box (run inside a box)
 └── yolobox/
     ├── Dockerfile         # the image definition
-    ├── install_packages.R # R package set + PPM date pin (run from the Dockerfile)
+    ├── install_packages.R # R package set + PPM snapshot policy (run from the Dockerfile)
     ├── gitconfig          # system-wide git config (delta pager) → /etc/gitconfig
     ├── zshrc              # interactive shell config → /etc/zsh/zshrc.d/10-slds.zsh
     ├── zsh_aliases        # aliases sourced by zshrc → /etc/zsh/zsh_aliases
@@ -55,7 +55,13 @@ digests into one multi-arch manifest under the human-readable tags.
 | push to `main` touching `yolobox/**` or the workflow | build **+ push** |
 | pull request to `main` (same path filter) | build **only** (no push — fail fast on either arch) |
 | manual `workflow_dispatch` | build **+ push** (cached re-run; for a fully fresh rebuild use the weekly no-cache cron) |
-| weekly cron (Sun 03:00 UTC) | bump R PPM date + **no-cache** rebuild + push + commit the bump |
+| weekly cron (Sun 03:00 UTC) | **no-cache** rebuild + push (picks up the week's new R snapshot date) |
+
+**One run at a time.** Runs on `main` (push, cron, manual) queue instead of
+overlapping, so two builds can never move `:latest` at the same time, and the last
+one to finish is always the newest. GitHub keeps only one *waiting* run: a newer one
+replaces it, which is harmless because the newer run builds the newer commit. PR
+runs only test, so a new push to the same PR cancels the outdated run.
 
 **Checks.** Two kinds of tests run in CI:
 
@@ -80,11 +86,12 @@ digests into one multi-arch manifest under the human-readable tags.
 **Tags pushed** (default branch): `:latest` (moves every build), `:<git-sha>`
 (immutable per commit), `:YYYY-MM-DD` (dated snapshot).
 
-**Weekly refresh:** the cron bumps the R PPM date pin to T-7 days, rebuilds with
-`no-cache` (so apt / CRAN / PyPI / npm updates actually flow into `:latest`), and
-on success commits the date bump back to `main` with `[skip ci]`. See *Bumping the
-R snapshot date* below — the cron automates exactly that edit. No secrets are
-needed; the per-run `GITHUB_TOKEN` is sufficient for ghcr.io pushes.
+**Weekly refresh:** the cron rebuilds with `no-cache`, so apt / CRAN / PyPI / npm
+updates actually flow into `:latest`. It runs on Sunday, right when the R snapshot
+date moves forward (see *How the R snapshot date is chosen* below), so it is also
+the build that first uses the new date; later builds that week reuse its cache. The
+workflow never commits anything back to the repo. No secrets are needed; the
+per-run `GITHUB_TOKEN` (read-only on the repo) is sufficient for ghcr.io pushes.
 
 **Updating Claude Code in the published image:** there is nothing image-specific
 to do — Claude Code is inherited from the base `finbarr/yolobox` image as-is (no
@@ -100,9 +107,11 @@ independently of the image — version drift between image and box is allowed.
 docker build -t slds-yolobox yolobox
 ```
 
-(No image-specific build args beyond the `SLDS_*` provenance stamps CI passes;
-see *Image provenance*. Those default to `unknown`, so a plain `docker build`
-works.)
+(No image-specific build args beyond the `SLDS_*` values CI passes; see *Image
+provenance*. Those default to `unknown`, and an unset `SLDS_PPM_DATE` makes
+`install_packages.R` apply the calendar rule itself, so a plain `docker build`
+works. To rebuild against a specific R snapshot, pass
+`--build-arg SLDS_PPM_DATE=YYYY-MM-DD`.)
 
 ## Diagnostics
 
@@ -145,8 +154,9 @@ What it checks:
   Windows breakage — a `\r` in a script's shebang yields `bad interpreter`).
 - **Docker image identity** — read straight from the host via `docker image
   inspect`: local digest, created time, OCI labels, and the baked `SLDS_*`
-  provenance (the SLDS build revision/date + the upstream `finbarr/yolobox` base
-  digest it was layered on; see *Image provenance* below).
+  provenance (the SLDS build revision/date, the R package snapshot date, and the
+  upstream `finbarr/yolobox` base digest it was layered on; see *Image
+  provenance* below).
 - **In-image contract** (probe container) — the default user is `yolo`, `claude`
   resolves on `PATH`, the core tool stack is present, R runs on OpenBLAS (`WARN`
   with the resolved library path otherwise), `OPENBLAS_NUM_THREADS=1`, and
@@ -292,7 +302,8 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    - **`~/.local/bin` prepended to `PATH`** — user-scope installs (`uv tool`, pipx,
      ad-hoc scripts) win over their system equivalents.
 
-> **Reproducibility note.** Only the R package set is date-pinned (PPM snapshot).
+> **Reproducibility note.** Only the R package set is date-pinned (PPM snapshot,
+> recorded in the image as `SLDS_PPM_DATE`).
 > The non-R binaries fetched from upstream releases — `yq`, `air`, `jarl`,
 > `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `gh-dash`, `ansible-core` (+ its Galaxy
 > collections), and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
@@ -318,22 +329,28 @@ provenance in, supplied by CI as build-args (defaulting to `unknown` so a plain
 | `SLDS_IMAGE_CREATED` | RFC3339 build timestamp | env + `org.opencontainers.image.created` |
 | `SLDS_BASE_IMAGE` | upstream base ref (`ghcr.io/finbarr/yolobox:latest`) | env + `org.opencontainers.image.base.name` |
 | `SLDS_BASE_DIGEST` | that base's **immutable digest**, resolved once at build time | env + `org.opencontainers.image.base.digest` |
+| `SLDS_PPM_DATE` | the PPM snapshot date the R packages were installed from (see *How the R snapshot date is chosen*) | env only (no OCI key exists for it) |
 
-Each value is baked **both** as an `ENV` (so it's readable from *inside* a
-container, which has no runtime to inspect its own image) **and** as an OCI `LABEL`
-(so it's readable from outside via `docker image inspect`). `yolobox-doctor.sh`
+Each value is baked as an `ENV` (so it's readable from *inside* a container, which
+has no runtime to inspect its own image, e.g. `env | grep SLDS_`), and all but
+`SLDS_PPM_DATE` also as an OCI `LABEL`. Both are readable from outside via
+`docker image inspect`. Commit plus PPM date reproduce the R package set:
+check out `SLDS_IMAGE_REVISION` and build with
+`--build-arg SLDS_PPM_DATE=<that date>`. `yolobox-doctor.sh`
 surfaces them in its *Docker image* section by inspecting the configured image ref
-on the host. The base digest is resolved once in CI's `prepare` job and shared by
-both arch legs, so every per-arch image carries identical provenance.
+on the host. The base digest and the PPM date are resolved once in CI's `prepare`
+job and shared by both arch legs, so every per-arch image carries identical
+provenance.
 
 ## R packages — repository policy and date pin
 
 We ship a curated stack of R packages (the mlr3 ecosystem, the tidyverse, and the
 plotting / EDA / learner / dataset packages the SLDS lectures use), installed by
 **`install_packages.R`** using `pak` and PPM, as pre-compiled noble binaries from a
-**date-pinned snapshot**. The pinned date is in the PPM URL defined once as
-`ppm_url` near the top of `install_packages.R` (`…/noble/<DATE>`); every repo
-setting in the script uses that variable.
+**date-pinned snapshot** (`…/noble/<DATE>`). The date is not stored in git; it
+follows a calendar rule (see *How the R snapshot date is chosen* below). The script
+builds the PPM URL once, as `ppm_url`, and every repo setting uses it, so all
+packages resolve against the same snapshot.
 
 **One documented exception to PPM-only.** Two packages the lectures use are not on
 CRAN/PPM, so they can't come from the date-pinned snapshot. They install in a
@@ -373,12 +390,25 @@ the two extras above), each in its own fresh `Rscript`, and fails the build list
 every package that doesn't load. It also asserts that R's BLAS and LAPACK are
 **OpenBLAS** (see *OpenBLAS and numerical differences* below).
 
-### Bumping the R snapshot date
+### How the R snapshot date is chosen
 
-The weekly cron bumps this pin automatically: it rewrites the `noble/<DATE>`
-in the `ppm_url` line of `install_packages.R` to T-7 days, rebuilds no-cache, and
-commits the change back to `main` (see the workflow section above). To bump out
-of cycle, edit the date in that one line yourself and rebuild.
+**Rule: the Sunday of the current week (UTC) minus 7 days.** CI's `prepare` job
+computes it for every build and passes it as the `SLDS_PPM_DATE` build-arg;
+`install_packages.R` applies the same rule itself when the arg is unset (plain local
+build). Consequences:
+
+- Every build in the same week uses the **same** snapshot, and the date only moves
+  **forward**, so a later build can never fall back to older R packages.
+- The 7-day lag is well past PPM's publication delay, so the snapshot is complete.
+- Nothing is bumped or committed: there is no date to edit in git. The date an
+  image actually used is recorded in it as `SLDS_PPM_DATE` (shown by
+  `yolobox-doctor.sh`, or `env | grep SLDS_PPM_DATE` in a box).
+- To build against a specific snapshot (reproduce an old image, or test a date),
+  pass `--build-arg SLDS_PPM_DATE=YYYY-MM-DD`; the script rejects anything that
+  isn't a valid date.
+
+Earlier images stored the date in `install_packages.R` and had CI commit a weekly
+bump back to `main`; that was replaced by the calendar rule (#18, #20).
 
 ### Per-project R packages
 
@@ -409,7 +439,8 @@ Notes:
 
 - **Pin the date** (`noble/<DATE>`, e.g. `noble/2026-06-21`) for reproducibility;
   using `noble/latest` would let versions float with every rebuild. See *R packages
-  — repository policy and date pin* above for the rationale.
+  — repository policy and date pin* above for the rationale. To match the base
+  image's own snapshot, use the date in `SLDS_PPM_DATE` (see *Image provenance*).
 - **Native builds already work** if a package has no PPM binary: the image ships the
   `-dev` headers (see *What's installed*), so a source compile succeeds — staying on
   PPM binaries just avoids it.

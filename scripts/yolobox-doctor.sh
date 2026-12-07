@@ -36,7 +36,8 @@
 #     - shell scripts are LF, not CRLF (the Windows 'bad interpreter' trap)
 #   Image (reached into from the host, runtime permitting):
 #     - identity: local digest, created time, OCI labels, baked SLDS_* provenance
-#       (the SLDS build revision/date + the finbarr/yolobox base digest)
+#       (the SLDS build revision/date, the R PPM snapshot date, and the
+#       finbarr/yolobox base digest)
 #     - intrinsic contract via a probe container: default user is 'yolo', Claude
 #       Code resolves in the image, the core tool stack is present, R uses
 #       OpenBLAS (WARN otherwise), OPENBLAS_NUM_THREADS=1, LC_NUMERIC=C
@@ -321,8 +322,8 @@ line_endings_section() {
 # =============================================================================
 # Docker image identity — read the image straight from the host.
 # `docker image inspect` gives the local digest, creation time, OCI labels and
-# the baked SLDS_* provenance (the SLDS build commit/date + finbarr/yolobox base
-# digest). Informational; degrades gracefully when the runtime/image is absent.
+# the baked SLDS_* provenance (the SLDS build commit/date, the R PPM snapshot
+# date, and the finbarr/yolobox base digest). Informational; degrades gracefully when the runtime/image is absent.
 # Sets IMAGE_PRESENT=1 when the configured image is available locally, so the
 # probe section below knows whether it can run.
 # =============================================================================
@@ -361,10 +362,14 @@ docker_image_section() {
   created=$(printf '%s\n' "$envdump" | sed -n 's/^SLDS_IMAGE_CREATED=//p' | head -1)
   base=$(printf '%s\n' "$envdump" | sed -n 's/^SLDS_BASE_IMAGE=//p' | head -1)
   bdig=$(printf '%s\n' "$envdump" | sed -n 's/^SLDS_BASE_DIGEST=//p' | head -1)
-  if [ -n "$rev$created$base$bdig" ]; then
+  # PPM snapshot date of the baked R packages (calendar rule, issue #18).
+  # Images built before it was stamped have no such ENV entry.
+  ppm=$(printf '%s\n' "$envdump" | sed -n 's/^SLDS_PPM_DATE=//p' | head -1)
+  if [ -n "$rev$created$base$bdig$ppm" ]; then
     info "SLDS image revision: ${rev:-unknown}"
     info "SLDS image built:    ${created:-unknown}"
     info "built on base:       ${base:-unknown}${bdig:+ @ }${bdig}"
+    info "R packages (PPM):    ${ppm:-unknown (image predates SLDS_PPM_DATE)}"
   else
     info "no SLDS_* build metadata on this image — predates it or was built without the build-args"
   fi

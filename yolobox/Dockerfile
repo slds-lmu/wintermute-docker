@@ -256,6 +256,13 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 
 # R packages via pak (tidyverse + mlr3 ecosystem). See install_packages.R for
 # the package list, PPM date pin, and repository policy.
+# SLDS_PPM_DATE: the PPM snapshot date (YYYY-MM-DD). CI passes the calendar-rule
+# date (Sunday of the current week minus 7 days); empty = install_packages.R
+# applies the same rule itself, so a plain `docker build` works. Declared right
+# here, not at the top: a changed value invalidates the cache from its first use
+# on, so the weekly date change rebuilds R and everything below, but not the
+# system layers above. Also stamped as ENV + label at the end (provenance).
+ARG SLDS_PPM_DATE=
 COPY install_packages.R /tmp/install_packages.R
 RUN Rscript /tmp/install_packages.R && rm /tmp/install_packages.R
 
@@ -550,6 +557,9 @@ ENV SHELL=/bin/zsh \
 #   SLDS_IMAGE_CREATED  — RFC3339 build timestamp
 #   SLDS_BASE_IMAGE     — upstream base ref (must match the FROM line at top)
 #   SLDS_BASE_DIGEST    — that base's immutable digest, resolved at build time
+#   SLDS_PPM_DATE       — R package snapshot date (ARG declared at the R block;
+#                         "unknown" if a local build let the R script pick it)
+# Commit + PPM date together reproduce the R package set exactly.
 # Declared LAST on purpose: these args change on every build, so keeping them
 # below all the heavy RUN layers means a metadata-only change rebuilds just this
 # tiny ENV/LABEL layer instead of busting the whole cache.
@@ -565,10 +575,12 @@ ARG SLDS_BASE_DIGEST=unknown
 ENV SLDS_IMAGE_REVISION=${SLDS_IMAGE_REVISION} \
     SLDS_IMAGE_CREATED=${SLDS_IMAGE_CREATED} \
     SLDS_BASE_IMAGE=${SLDS_BASE_IMAGE} \
-    SLDS_BASE_DIGEST=${SLDS_BASE_DIGEST}
+    SLDS_BASE_DIGEST=${SLDS_BASE_DIGEST} \
+    SLDS_PPM_DATE=${SLDS_PPM_DATE:-unknown}
 # LABELs: standard OCI keys surfaced by `docker image inspect`, for registries
-# and other tooling that look for them. org.opencontainers.image.base.{name,digest} are the OCI-blessed way
-# to record the upstream base an image derives from.
+# and other tooling that look for them. org.opencontainers.image.base.{name,digest}
+# are the OCI-blessed way to record the upstream base an image derives from.
+# (There is no OCI key for the PPM date, so it is recorded as ENV only.)
 LABEL org.opencontainers.image.title="slds-yolobox" \
       org.opencontainers.image.source="https://github.com/slds-lmu/wintermute-docker" \
       org.opencontainers.image.revision="${SLDS_IMAGE_REVISION}" \

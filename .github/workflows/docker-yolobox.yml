@@ -13,7 +13,13 @@
 #   - push to main with yolobox/** or workflow change   -> build + push
 #   - pull_request to main with the same path filter           -> build only
 #   - manual dispatch                                          -> build + push
-#   - weekly cron (Sunday 03:00 UTC)                           -> bump PPM date + build + push + commit bump
+#   - weekly cron (Sunday 03:00 UTC)                           -> no-cache build + push
+#
+# R package snapshot (PPM date): not stored in git. Every build computes it
+# from the calendar (Sunday of the current week minus 7 days, see `prepare`),
+# passes it as the SLDS_PPM_DATE build-arg and stamps it into the image. So all
+# builds of a week use the same snapshot, the date only moves forward, and this
+# workflow never commits anything back (issues #18, #20).
 #
 # Note: Claude Code is no longer reinstalled or version-managed by this image —
 # it is inherited from the base finbarr/yolobox image as-is (see the Dockerfile's
@@ -58,15 +64,28 @@ on:
   # upstream bits, the weekly cron's no-cache path is the mechanism.
   workflow_dispatch:
 
-  # Weekly rebuild so upstream apt/CRAN/PyPI/npm updates flow into :latest
-  # without anyone needing to push a no-op commit. The cron also bumps the
-  # PPM R-package date pin to T-7 days (see the `prepare` and `commit-bump`
-  # jobs) and commits the bump back to main, so the source repo always
-  # reflects the date the published image was built against. Manual dispatch
-  # and `push` events do NOT bump — they build against whatever is committed
-  # in install_packages.R right now.
+  # Weekly no-cache rebuild so upstream apt/CRAN/PyPI/npm updates flow into
+  # :latest without anyone needing to push a no-op commit. It runs right after
+  # the calendar rule moves the PPM date forward (Sunday), so it is also the
+  # build that picks up the new R snapshot; later builds that week reuse its
+  # cache.
   schedule:
     - cron: "0 3 * * 0"  # Sunday 03:00 UTC
+
+# One publishing run at a time per ref (issue #20). Runs on main (push, cron,
+# dispatch) share a group and QUEUE instead of overlapping, so two runs can
+# never move :latest / :YYYY-MM-DD concurrently and the last one to finish is
+# always the newest. A running build on main is never cancelled. GitHub keeps
+# at most ONE pending run per group: a newer one replaces it, which is harmless
+# here because the newer run builds a newer commit. A replaced cron run only
+# skips that week's no-cache refresh: the next build still picks up the new
+# PPM date, and the next Sunday does the full refresh. PR runs only test, so
+# a newer push to the same PR cancels the outdated one. The workflow name is
+# part of the key because concurrency groups are shared across all workflows
+# of the repo.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # GITHUB_TOKEN scopes for this run. Defaults are restrictive; we opt in to
 # what we actually need.
@@ -82,14 +101,9 @@ env:
 
 jobs:
   # -----------------------------------------------------------------------
-  # Job 0: On a `schedule` event, compute the PPM date pin (T-7 days) once
-  # and emit it as a job output, so both matrix legs of `build` and the
-  # final `commit-bump` job all pin to exactly the same date. T-7 is well
-  # past PPM's binary-publication lag, so the snapshot is guaranteed to be
-  # complete; the build hard-fails if it isn't (no source fallback).
-  #
-  # On non-schedule events the step is skipped and the output is empty —
-  # consumers gate on `github.event_name == 'schedule'`.
+  # Job 0: compute the values both matrix legs of `build` must share: the
+  # PPM date, the build timestamp and the base image digest. Computing them
+  # once here (not per leg) guarantees amd64 and arm64 get identical inputs.
   # -----------------------------------------------------------------------
   prepare:
     name: Prepare
@@ -99,13 +113,19 @@ jobs:
       build_date: ${{ steps.meta.outputs.build_date }}
       base_digest: ${{ steps.meta.outputs.base_digest }}
     steps:
-      - name: Compute PPM date pin (T-7 days, schedule only)
+      # PPM date by calendar rule: Sunday of the current UTC week minus 7 days
+      # (`%w` = days since Sunday). Same date for every build in a week; on the
+      # Sunday cron it equals "7 days ago". The 7-day lag is well past PPM's
+      # binary-publication delay, so the snapshot is complete; the build
+      # hard-fails if a package is missing (no source fallback).
+      # Keep the rule identical to the fallback in yolobox/install_packages.R.
+      - name: Compute PPM date (calendar rule)
         id: compute
-        if: github.event_name == 'schedule'
         run: |
-          date=$(date -u -d '7 days ago' +%Y-%m-%d)
+          dow=$(date -u +%w)
+          date=$(date -u -d "-$((dow + 7)) days" +%Y-%m-%d)
           echo "ppm_date=$date" >> "$GITHUB_OUTPUT"
-          echo "Will pin PPM to noble/$date"
+          echo "PPM snapshot: noble/$date"
 
       # Build provenance shared by BOTH matrix legs, so every per-arch image is
       # stamped identically (see the Dockerfile's "Image build metadata" block).
@@ -161,27 +181,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      # On scheduled (weekly) builds, bump the PPM date pin in install_packages.R
-      # to the T-7 date computed by the `prepare` job, BEFORE the docker build
-      # consumes the file. The bump is then committed back to main by the
-      # `commit-bump` job after build/merge succeed (see job at bottom).
-      #
-      # Hard-fails if the URL pattern can't be matched — e.g. install_packages.R
-      # was restructured and the regex below no longer applies — so the cron
-      # never silently skips the bump.
-      - name: Bump PPM date pin in install_packages.R (schedule only)
-        if: github.event_name == 'schedule'
-        run: |
-          target="yolobox/install_packages.R"
-          new="${{ needs.prepare.outputs.ppm_date }}"
-          if ! grep -qE "noble/[0-9]{4}-[0-9]{2}-[0-9]{2}" "$target"; then
-            echo "ERROR: no PPM date line of form noble/YYYY-MM-DD in $target" >&2
-            exit 1
-          fi
-          sed -i -E "s|noble/[0-9]{4}-[0-9]{2}-[0-9]{2}|noble/${new}|" "$target"
-          echo "Pinned PPM to noble/${new}:"
-          grep -E "noble/[0-9]{4}-[0-9]{2}-[0-9]{2}" "$target"
-
       # Default runners have ~25 GB free; this image is large and the build
       # context plus apt downloads push us close to the limit.
       - name: Free up runner disk space
@@ -233,10 +232,13 @@ jobs:
           # Push / PR / dispatch builds keep using the cache for speed.
           no-cache: ${{ github.event_name == 'schedule' }}
           # Build-time provenance stamped into the image (Dockerfile "Image
-          # build metadata" block): the SLDS commit + timestamp, and the exact
-          # upstream base ref/digest this build layered on. base_digest comes
-          # from the `prepare` job so both arches agree.
+          # build metadata" block): the SLDS commit + timestamp, the exact
+          # upstream base ref/digest this build layered on, and the PPM
+          # snapshot date the R packages came from. Commit + PPM date together
+          # reproduce the image's R package set. The shared values come from
+          # the `prepare` job so both arches agree.
           build-args: |
+            SLDS_PPM_DATE=${{ needs.prepare.outputs.ppm_date }}
             SLDS_IMAGE_REVISION=${{ github.sha }}
             SLDS_IMAGE_CREATED=${{ needs.prepare.outputs.build_date }}
             SLDS_BASE_IMAGE=ghcr.io/finbarr/yolobox:latest
@@ -347,54 +349,3 @@ jobs:
         run: |
           echo "Pushed (multi-arch manifest):"
           echo "${{ steps.meta.outputs.tags }}"
-
-  # -----------------------------------------------------------------------
-  # Job 3: On a `schedule` event only, after the build + merge have succeeded
-  # and the image is published, commit the same PPM date bump that the build
-  # used back to main. This keeps install_packages.R at HEAD a faithful
-  # description of what `:latest` (and the matching `:<sha>` / `:YYYY-MM-DD`
-  # tags) was actually built from.
-  #
-  # `[skip ci]` in the commit message prevents the resulting push event from
-  # re-triggering this same workflow.
-  #
-  # Hard-fails if any of:
-  #   - the URL pattern can't be matched (install_packages.R restructured)
-  #   - branch protection on main blocks the bot push
-  #   - somebody pushed a non-ff commit between checkout and push
-  # i.e. the date pin in main can drift out of sync only by an explicit
-  # human commit, never silently from a half-completed cron.
-  # -----------------------------------------------------------------------
-  commit-bump:
-    name: Commit PPM date bump
-    if: github.event_name == 'schedule'
-    needs: [prepare, merge]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write    # job-scoped override of the top-level read-only token
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          # Default GITHUB_TOKEN; the job-level `contents: write` above
-          # gives it push rights for the duration of this job.
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Apply and commit PPM date bump
-        run: |
-          target="yolobox/install_packages.R"
-          new="${{ needs.prepare.outputs.ppm_date }}"
-          if ! grep -qE "noble/[0-9]{4}-[0-9]{2}-[0-9]{2}" "$target"; then
-            echo "ERROR: no PPM date line of form noble/YYYY-MM-DD in $target" >&2
-            exit 1
-          fi
-          sed -i -E "s|noble/[0-9]{4}-[0-9]{2}-[0-9]{2}|noble/${new}|" "$target"
-          if git diff --quiet "$target"; then
-            echo "No change — install_packages.R already pinned to noble/${new}"
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add "$target"
-          git commit -m "chore(docker): bump yolobox PPM date pin to ${new} [skip ci]"
-          git push

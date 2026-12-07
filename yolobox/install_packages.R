@@ -6,9 +6,10 @@
 # Repository policy:
 #   - PPM (Posit Public Package Manager) is the SOLE repo: a CRAN mirror serving
 #     pre-compiled noble binaries from a date-pinned snapshot (not `latest`).
-#     The snapshot URL is defined ONCE, in `ppm_url` below; bump its date to
-#     pick up newer R packages. See README for the full rationale and bump
-#     procedure.
+#     The snapshot date is NOT stored in git: it follows a calendar rule (the
+#     Sunday of the current week minus 7 days), so every build in the same week
+#     uses the same date and it moves forward on its own. CI computes it and
+#     passes it in as SLDS_PPM_DATE; see `ppm_date` below and the README.
 # We install HARD dependencies only (Depends / Imports / LinkingTo), via
 # dependencies = NA below — NOT Suggests. Reason: every hard dependency of the
 # list is on CRAN and therefore in PPM, but some *Suggests* are not. Notably
@@ -34,13 +35,32 @@
 # still trips this layer. Being installed is not enough, though: a smoke test at
 # the very end LOADS every package (and checks R uses OpenBLAS), see there.
 
-# PPM snapshot: the single place the date pin lives. Every `repos` setting below
-# uses this variable, so a bump (by hand or by the weekly cron's sed on the
-# noble/YYYY-MM-DD pattern) changes the main set and the non-PPM extras together
-# and they can never resolve against different snapshots (issue #19). Keep the
-# literal date on this line only: the workflow's sed rewrites every
-# noble/<date> match in this file, and its grep check needs this one to exist.
-ppm_url <- "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-15"
+# PPM snapshot date (issues #18, #20). Taken from the SLDS_PPM_DATE build-arg,
+# which the Dockerfile exposes to this RUN as an environment variable:
+#   - CI computes it with the calendar rule in the workflow's `prepare` job and
+#     passes it in, so both arches and every build of a week agree, and the same
+#     value is stamped into the image (ENV + label SLDS_PPM_DATE).
+#   - A plain local `docker build` without the arg falls back to the SAME rule
+#     here, so local and CI builds of the same week resolve the same snapshot.
+#     Override with `--build-arg SLDS_PPM_DATE=YYYY-MM-DD` to rebuild an old one.
+# Rule: Sunday of the current (UTC) week minus 7 days. The 7-day lag is well past
+# PPM's binary-publication delay, so the snapshot is complete.
+# Keep the rule identical to the workflow's `prepare` job.
+ppm_date <- Sys.getenv("SLDS_PPM_DATE")
+if (!nzchar(ppm_date)) {
+    today <- as.Date(format(Sys.time(), "%Y-%m-%d", tz = "UTC"))
+    ppm_date <- format(today - as.POSIXlt(today)$wday - 7L)
+    message("[install_packages.R] SLDS_PPM_DATE not set; using calendar rule: ", ppm_date)
+}
+if (!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", ppm_date) ||
+    is.na(as.Date(ppm_date, format = "%Y-%m-%d"))) {
+    stop("[install_packages.R] invalid SLDS_PPM_DATE: '", ppm_date,
+         "' (expected YYYY-MM-DD)", call. = FALSE)
+}
+# The single PPM URL; every `repos` setting below uses it, so the main set and the
+# non-PPM extras always resolve against the same snapshot (issue #19).
+ppm_url <- paste0("https://packagemanager.posit.co/cran/__linux__/noble/", ppm_date)
+message("[install_packages.R] PPM snapshot: ", ppm_url)
 
 Sys.setenv(NOT_CRAN = "true")
 install.packages(
