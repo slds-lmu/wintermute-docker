@@ -9,6 +9,7 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 ```
 .
 ├── CLAUDE.md              # rules
+├── LICENSE                # MIT (covers this repo's files, not the software in the image)
 ├── README.md              # this file
 ├── .gitattributes         # forces LF line endings for all text files (Windows checkouts)
 ├── cspell.json            # spell-check config (cSpell editor extension / `cspell` CLI)
@@ -667,3 +668,9 @@ mode or a git worktree if both agents will edit heavily. The old bridge-era haza
 (shared session transcripts, a shared `MEMORY.md` index, resuming one session from
 two boxes) no longer apply here, because nothing bridges that state anymore.
 
+
+## License
+
+This repository's files (Dockerfile, scripts, configs, docs) are under the
+[MIT License](LICENSE). The software installed into the image keeps its own
+licenses; the upstream `finbarr/yolobox` base is MIT as well.
