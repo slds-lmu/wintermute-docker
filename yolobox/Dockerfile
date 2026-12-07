@@ -4,6 +4,17 @@ FROM ghcr.io/finbarr/yolobox:latest
 # apt / pip / R installs below. Restore the default user at the end.
 USER root
 
+# Run every RUN below under bash with `pipefail` (issue #15). The default
+# /bin/sh is dash, which has no pipefail, so in `curl … | sh` / `curl … | tar`
+# a failed download was invisible: the pipe's status is that of the LAST
+# command, and `sh` happily runs an empty script. With pipefail the RUN fails
+# when ANY command in a pipe fails. All pipes in this file read their input to
+# the end (sh, tar, gpg --dearmor, sed), so none can trip pipefail via SIGPIPE.
+# SHELL is a classic Dockerfile instruction (no buildx needed). It is reset to
+# the default at the very end, because SHELL is inherited by derived images and
+# downstream .yolobox.Dockerfile fragments should keep the normal shell.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 # apt network robustness: retry each failed download up to 5 times and wait up
 # to 120 s for a slow mirror (Acquire::http::* also covers https sources). This
 # is a no-cache build that downloads thousands of .debs (texlive-full alone pulls
@@ -284,18 +295,24 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
 # air: Posit's R formatter (Rust binary). The cargo-dist installer drops the
 # binary at /root/.local/bin/air; move it to /usr/local/bin so every user
 # finds it on PATH, then strip the rc-file edits the installer leaves behind.
+# The `|| true` is grouped with the sed ONLY (some rc files may not exist):
+# ungrouped, it covered the whole && chain and swallowed a failed install (#15).
+# `air --version` then proves the binary is really there and runs.
 RUN curl --retry 3 -LsSf https://github.com/posit-dev/air/releases/latest/download/air-installer.sh | sh \
     && mv /root/.local/bin/air /usr/local/bin/air \
     && rm -rf /root/.local /root/.config/air \
-    && sed -i '/\.local\/bin\/env/d' /root/.zshrc /root/.bashrc /root/.profile 2>/dev/null || true
+    && { sed -i '/\.local\/bin\/env/d' /root/.zshrc /root/.bashrc /root/.profile 2>/dev/null || true; } \
+    && air --version
 
 # jarl: "just another R linter" (Rust binary). Same cargo-dist installer as air
-# above, so we mirror that block: install, move onto PATH, strip its rc-edits.
+# above, so we mirror that block: install, move onto PATH, strip its rc-edits
+# (`|| true` grouped with the sed only), and remove only jarl's own receipt dir
+# under /root/.config, not the whole directory.
 RUN curl --retry 3 --proto '=https' --tlsv1.2 -LsSf \
         https://github.com/etiennebacher/jarl/releases/latest/download/jarl-installer.sh | sh \
     && mv /root/.local/bin/jarl /usr/local/bin/jarl \
-    && rm -rf /root/.local /root/.config \
-    && sed -i '/\.local\/bin\/env/d' /root/.zshrc /root/.bashrc /root/.profile 2>/dev/null || true \
+    && rm -rf /root/.local /root/.config/jarl \
+    && { sed -i '/\.local\/bin\/env/d' /root/.zshrc /root/.bashrc /root/.profile 2>/dev/null || true; } \
     && jarl --version
 
 # Claude Code is INHERITED from the base finbarr/yolobox image as-is — no
@@ -324,7 +341,8 @@ RUN echo 'path-include=/usr/share/doc/fzf/examples/*' \
 # starship: cross-shell prompt (Rust binary). The plain-text-symbols preset
 # avoids requiring a Nerd Font in the host terminal.
 RUN curl --retry 3 -fsSL https://starship.rs/install.sh \
-        | sh -s -- --yes --bin-dir /usr/local/bin
+        | sh -s -- --yes --bin-dir /usr/local/bin \
+    && starship --version
 
 # yq: YAML/JSON/XML processor (mikefarah/yq, Go binary). Not in Ubuntu apt,
 # so we fetch the latest release directly into /usr/local/bin. The arch is
@@ -334,7 +352,8 @@ RUN curl --retry 3 -fsSL https://starship.rs/install.sh \
 RUN arch="$(dpkg --print-architecture)" \
     && curl --retry 3 -fsSL -o /usr/local/bin/yq \
         "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${arch}" \
-    && chmod +x /usr/local/bin/yq
+    && chmod +x /usr/local/bin/yq \
+    && yq --version
 
 # gitleaks: secret scanner for git repos / files (Go binary). Not in Ubuntu noble
 # apt. Like quarto, the asset name is version-stamped, so resolve the current tag
@@ -552,3 +571,9 @@ WORKDIR /home/yolo
 # this working with the legacy builder, without buildx.
 COPY image-check.sh /usr/local/share/slds-yolobox/image-check.sh
 RUN sh /usr/local/share/slds-yolobox/image-check.sh
+
+# Reset the build shell to Docker's default (set to bash + pipefail at the top,
+# #15). SHELL is stored in the image config and inherited by derived images, so
+# without this reset every downstream .yolobox.Dockerfile fragment would silently
+# run under bash -o pipefail instead of Docker's default /bin/sh.
+SHELL ["/bin/sh", "-c"]
