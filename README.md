@@ -10,6 +10,7 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 .
 ├── CLAUDE.md              # rules
 ├── README.md              # this file
+├── .gitattributes         # forces LF line endings for all text files (Windows checkouts)
 ├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push),
 │                          #     lint-scripts.yml (shellcheck)
 ├── scripts/

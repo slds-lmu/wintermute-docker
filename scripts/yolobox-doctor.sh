@@ -286,6 +286,10 @@ EOF
 # ── Shell-script line endings (CRLF = the Windows killer) ─────────────────────
 # If a shell script or shell config got CRLF endings (edited/checked out on
 # Windows), the in-box '#!/bin/bash\r' breaks with 'bad interpreter'.
+# The repo's .gitattributes forces LF, but a checkout made before it existed (or
+# with an override) keeps CRLF until the files are checked out again.
+# Checked: the host-side scripts (scripts/*.sh) and the shell files baked into
+# the image by a local build (yolobox/*.sh, zshrc, zsh_aliases).
 line_endings_section() {
   section "Shell-script line endings"
   REPO=""
@@ -294,14 +298,21 @@ line_endings_section() {
   done
   if [ -n "$REPO" ]; then
     crlf=0
-    for f in "$REPO"/scripts/*.sh "$REPO"/yolobox/zshrc "$REPO"/yolobox/zsh_aliases; do
+    for f in "$REPO"/scripts/*.sh "$REPO"/yolobox/*.sh "$REPO"/yolobox/zshrc "$REPO"/yolobox/zsh_aliases; do
       [ -f "$f" ] || continue
       if LC_ALL=C grep -q "$(printf '\r')" "$f" 2>/dev/null; then
-        fail "CRLF line endings in $f — will break in-box with 'bad interpreter'. Re-checkout as LF / add .gitattributes."
+        fail "CRLF line endings in $f — will break with 'bad interpreter'"
         crlf=1
       fi
     done
-    [ "$crlf" -eq 0 ] && pass "shell scripts use LF endings"
+    if [ "$crlf" -eq 0 ]; then
+      pass "shell scripts use LF endings"
+    else
+      # Printed once, not per file. Re-checking out applies .gitattributes.
+      info "fix: the repo's .gitattributes forces LF — re-checkout to apply it."
+      info "     Commit or stash your changes first, then run in the repo:"
+      info "     git rm -r --cached -q . && git reset --hard"
+    fi
   else
     info "repo not found from CWD — skipping line-ending check (run from the repo to enable)"
   fi

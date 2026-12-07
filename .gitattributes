@@ -1,0 +1,18 @@
+# .gitattributes — force LF line endings for every text file (issue #24).
+#
+# Why: on Windows, git converts LF to CRLF on checkout by default
+# (core.autocrlf=true). A CRLF checkout breaks this repo in several places:
+#   - scripts/*.sh fail with "bad interpreter" when run in WSL (the \r ends up in
+#     the shebang),
+#   - a local image build bakes CRLF zshrc / zsh_aliases / image-check.sh into
+#     the image, which zsh and sh cannot parse,
+#   - the Dockerfile's `\` line continuations can break.
+# Nothing in the repo needs CRLF (no .bat / .ps1), so one blanket rule covers
+# every current and future file.
+#
+# `text=auto`: git detects text vs. binary per file (binaries stay untouched).
+# `eol=lf`:    text files are stored AND checked out as LF on every platform.
+#
+# An existing CRLF checkout keeps its endings until files are checked out again;
+# scripts/yolobox-doctor.sh detects that and prints the re-checkout command.
+* text=auto eol=lf
