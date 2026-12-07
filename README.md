@@ -106,6 +106,16 @@ the build that first uses the new date; later builds that week reuse its cache. 
 workflow never commits anything back to the repo. No secrets are needed; the
 per-run `GITHUB_TOKEN` (read-only on the repo) is sufficient for ghcr.io pushes.
 
+**Layer cache:** builds reuse unchanged layers from a cache stored in the same
+ghcr.io package, under the tags `:buildcache-linux-amd64` and
+`:buildcache-linux-arm64`. These tags are build cache, not runnable images; don't
+pull them. A comment-only change or a change near the end of the Dockerfile (e.g.
+`image-check.sh`, a shell config) then builds in minutes; a change to
+`install_packages.R` (or the weekly PPM date) rebuilds from the R layer on, with
+texlive and the apt layers still cached. PR builds read the cache but don't write
+it. The GitHub Actions cache isn't used: at about 7 GB per architecture the image
+doesn't fit its 10 GB limit (#32).
+
 **Updating Claude Code in the published image:** there is nothing image-specific
 to do — Claude Code is inherited from the base `finbarr/yolobox` image as-is (no
 reinstall, no version management; see *Claude Code* below). The image version

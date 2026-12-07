@@ -229,7 +229,8 @@ jobs:
           # On the weekly cron, ignore the layer cache entirely so apt /
           # CRAN / PyPI / npm updates actually flow in. Without this, every
           # RUN's hash is unchanged and the cron just retags the old image.
-          # Push / PR / dispatch builds keep using the cache for speed.
+          # Push / PR / dispatch builds keep using the cache for speed (the
+          # registry cache below).
           no-cache: ${{ github.event_name == 'schedule' }}
           # Build-time provenance stamped into the image (Dockerfile "Image
           # build metadata" block): the SLDS commit + timestamp, the exact
@@ -243,10 +244,24 @@ jobs:
             SLDS_IMAGE_CREATED=${{ needs.prepare.outputs.build_date }}
             SLDS_BASE_IMAGE=ghcr.io/finbarr/yolobox:latest
             SLDS_BASE_DIGEST=${{ needs.prepare.outputs.base_digest }}
-          # Per-platform cache scope so amd64 and arm64 don't overwrite each
-          # other's cached layers.
-          cache-from: type=gha,scope=${{ matrix.platform }}-yolobox
-          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}-yolobox
+          # Layer cache in the image's own ghcr.io package (issue #32), one tag
+          # per arch (:buildcache-linux-amd64 / -arm64) so the two legs don't
+          # overwrite each other. NOT the GitHub Actions cache (type=gha): the
+          # image is ~7 GB compressed per arch, so both arches never fit into
+          # its 10 GB per-repo limit; entries were evicted mid-use and builds
+          # rebuilt most layers anyway, after a long cache upload. Registry
+          # cache has no such limit, and since the Dockerfile is single-stage
+          # the cached layers ARE the image layers, so the export mostly finds
+          # them already in ghcr.
+          # - mode=max: cache every layer, not just the final image's.
+          # - PRs only read it (the package is public, so no login needed);
+          #   they don't log in, so cache-to is empty and nothing is written.
+          # - The weekly no-cache cron skips cache-from but still writes, so
+          #   it refreshes the cache for the rest of the week.
+          # - ignore-error=true: a failed cache export must not fail a build
+          #   whose image was built and pushed fine.
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ env.PLATFORM_PAIR }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,ref={0}:buildcache-{1},mode=max,ignore-error=true', env.IMAGE, env.PLATFORM_PAIR) || '' }}
 
       # On real builds, write the resulting digest into a file whose name
       # IS the digest — the merge job downloads these and uses the filenames.
