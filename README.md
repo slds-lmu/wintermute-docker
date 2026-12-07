@@ -170,12 +170,16 @@ What it checks:
   provenance (the SLDS build revision/date, the R package snapshot date, and the
   upstream `finbarr/yolobox` base digest it was layered on; see *Image
   provenance* below).
-- **In-image contract** (probe container) — the default user is `yolo`, `claude`
-  resolves on `PATH`, the core tool stack is present, R runs on OpenBLAS (`WARN`
-  with the resolved library path otherwise), `OPENBLAS_NUM_THREADS=1`, and
-  `LC_NUMERIC=C`. If the probe container fails (e.g. wrong-architecture image,
-  runtime error, full disk) or returns no findings, that is itself a `FAIL`,
-  followed by the first lines of the runtime's error output.
+- **In-image contract** (probe container) — runs the image's own
+  `image-check.sh`, the same check the build runs as its last step (see *Checks*):
+  user `yolo`, tools on `PATH` outside `$HOME`, `OPENBLAS_NUM_THREADS=1` and
+  `LC_NUMERIC=C`, R on OpenBLAS, headless chromium. Each of its failures is a
+  doctor `FAIL`; it also shows the Claude Code version in the image. This takes a
+  few seconds (it starts R and chromium). An image without that script (built
+  before December 2026, or not the SLDS image) gets a `WARN` to pull
+  `:latest`. If the probe container fails (e.g. wrong-architecture image, runtime
+  error, full disk) or returns no findings, that is itself a `FAIL`, followed by
+  the first lines of the runtime's error output.
 
 It then prints an inventory (informational, never affects the exit code) read from
 the host `~/.claude`: the **Claude Code plugins** installed (name@marketplace +

@@ -38,9 +38,10 @@
 #     - identity: local digest, created time, OCI labels, baked SLDS_* provenance
 #       (the SLDS build revision/date, the R PPM snapshot date, and the
 #       finbarr/yolobox base digest)
-#     - intrinsic contract via a probe container: default user is 'yolo', Claude
-#       Code resolves in the image, the core tool stack is present, R uses
-#       OpenBLAS (WARN otherwise), OPENBLAS_NUM_THREADS=1, LC_NUMERIC=C
+#     - intrinsic contract via a probe container that runs the image's own
+#       image-check.sh (the build's final check): user, tools on PATH outside
+#       $HOME, env defaults, OpenBLAS, headless chromium; plus the Claude Code
+#       version in the image. Images without that script get a WARN to update.
 #   Inventory (informational, never affects exit code; read from host ~/.claude):
 #     - installed Claude Code plugins (+ scope) and their marketplaces
 #     - skills available to Claude Code (standalone + currently-installed plugins)
@@ -380,10 +381,10 @@ docker_image_section() {
 # Image contract, via ONE probe container.
 #
 # We bypass the image's entrypoint (`--entrypoint sh`) so nothing tries to do a
-# full yolobox boot; we just get a clean shell inside the image to inspect
-# image-intrinsic facts (Claude Code resolves, the core tool stack is present,
-# LC_NUMERIC=C). There is no bridge to test: this image adds no launch shim and
-# no host<->box session/memory/history bridge (see README "Claude Code").
+# full yolobox boot; we just get a clean shell inside the image and run the
+# image's own image-check.sh there (see the probe below). There is no bridge to
+# test: this image adds no launch shim and no host<->box session/memory/history
+# bridge (see README "Claude Code").
 #
 # Protocol: the probe prints one line per finding, prefixed '@@' and with a TAB
 # between KIND (PASS/WARN/FAIL/INFO) and message. The host reads them back via a
@@ -398,49 +399,49 @@ run_probe() {
 
   # The in-container probe. Intentionally single-quoted so $VARS expand inside the
   # CONTAINER at run time, not here on the host — hence SC2016 is disabled.
+  #
+  # It runs the image's OWN check, yolobox/image-check.sh, shipped in the image
+  # since #17 — the same script the build runs as its last step (#29). So the
+  # doctor and the build always check the same contract, from one list. Its
+  # report lines are translated into the '@@' protocol:
+  #   "  [PASS] msg" -> PASS,  "  [FAIL] msg" -> FAIL,
+  #   detail lines under a FAIL (indented 9 spaces) -> INFO.
+  # Images without the script (built before #17, or not the SLDS image at all)
+  # get a WARN with the fix instead of a second, drifting copy of the checks.
+  # The probe always ends with `exit 0`: a FAILED check is already reported as a
+  # FAIL line, so a non-zero container exit means the container itself broke.
   # shellcheck disable=SC2016
   probe='
 e() { printf "@@%s\t%s\n" "$1" "$2"; }
 
-# Claude Code is inherited from the base image (official installer, not npm), so
-# we assert it RESOLVES on PATH rather than probing a fixed install path.
-if cp=$(command -v claude 2>/dev/null); then
-  e PASS "Claude Code resolves in image: $cp"
-  v=$(claude --version 2>/dev/null | head -1)
-  [ -n "$v" ] && e INFO "Claude Code (in image): $v"
+# Extra beyond image-check.sh (which only asserts claude is on PATH): show
+# which Claude Code version the image ships.
+v=$(claude --version 2>/dev/null | head -1)
+[ -n "$v" ] && e INFO "Claude Code (in image): $v"
+
+s=/usr/local/share/slds-yolobox/image-check.sh
+if [ -f "$s" ]; then
+  sh "$s" 2>&1 | while IFS= read -r l; do
+    case "$l" in
+      "  [PASS] "*)  e PASS "${l#*] }" ;;
+      "  [FAIL] "*)  e FAIL "${l#*] }" ;;
+      "         "*)  e INFO "  ${l#         }" ;;
+    esac
+  done
 else
-  e FAIL "claude not on PATH in the image"
+  e WARN "image has no $s: built before the check existed (Dec 2026) or not the SLDS image; pull ghcr.io/slds-lmu/slds-yolobox:latest"
 fi
-
-for t in R Rscript node npm git rg jq; do
-  command -v "$t" >/dev/null 2>&1 && e PASS "tool present: $t" || e WARN "tool missing in image: $t"
-done
-
-# R should run on multi-threaded OpenBLAS (README "OpenBLAS and numerical
-# differences"). The build already fails without it; this shows the resolved
-# library path for older/foreign images. WARN, not FAIL: R still works on the
-# reference BLAS, only slower.
-if command -v Rscript >/dev/null 2>&1; then
-  blas=$(Rscript -e "cat(extSoftVersion()[[\"BLAS\"]])" 2>/dev/null)
-  case "$blas" in
-    *[Oo]pen[Bb][Ll][Aa][Ss]*) e PASS "R uses OpenBLAS: $blas" ;;
-    "") e WARN "could not determine R BLAS library" ;;
-    *) e WARN "R does not use OpenBLAS: $blas" ;;
-  esac
-fi
-
-# One BLAS thread by default, so parallel R workers do not oversubscribe the CPU
-# (README "OpenBLAS threads"). WARN, not FAIL: R works either way.
-[ "${OPENBLAS_NUM_THREADS:-}" = 1 ] && e PASS "OPENBLAS_NUM_THREADS=1 (no BLAS oversubscription in parallel R)" || e WARN "OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-unset} (expected 1)"
-
-[ "${LC_NUMERIC:-}" = C ] && e PASS "LC_NUMERIC=C (decimal '"'"'.'"'"' for R)" || e WARN "LC_NUMERIC='"'"'${LC_NUMERIC:-unset}'"'"' (expected C)"
+exit 0
 '
 
-  # Run the probe. --entrypoint sh bypasses the image entrypoint. stderr is merged
-  # into stdout (no host temp file needed): the dispatch below only acts on '@@'
-  # protocol lines, and the remaining lines serve as the error excerpt if the
-  # container fails. rc is the runtime's exit status (125/126/127 = the runtime
-  # could not start the container or command; otherwise the probe shell's).
+  # Run the probe. --entrypoint sh bypasses the image entrypoint; the container
+  # runs as the image's default user with nothing mounted, as in the build's
+  # final step. stderr is merged into stdout (no host temp file needed): the
+  # dispatch below only acts on '@@' protocol lines, and the remaining lines
+  # serve as the error excerpt if the container fails. rc is the runtime's exit
+  # status (125/126/127 = the runtime could not start the container or command;
+  # otherwise the probe shell's, which is 0 unless the shell itself died).
+  # Takes a few seconds: image-check.sh starts R and a headless chromium.
   out=$("$PROBE_RT" run --rm --entrypoint sh "$IMG_REF" -c "$probe" 2>&1)
   rc=$?
 

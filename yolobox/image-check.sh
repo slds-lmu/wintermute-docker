@@ -4,17 +4,21 @@
 # Purpose
 #   Run as the LAST step of the Dockerfile (after `USER yolo`), so every build —
 #   CI on both arches, PRs included, and a plain local `docker build` — fails if
-#   the finished image breaks what a box user relies on. It asserts the same
-#   facts as the probe in scripts/yolobox-doctor.sh:
+#   the finished image breaks what a box user relies on. It asserts:
 #     - the default user is `yolo`,
 #     - the core tools (claude, R, Rscript, node, npm, git, rg, jq) and the CLIs
 #       this image adds (cspell, defuddle, yq, quarto, …) resolve on PATH from a
 #       directory OUTSIDE $HOME (the home volume hides $HOME at runtime),
 #     - OPENBLAS_NUM_THREADS=1 and LC_NUMERIC=C are set,
 #     - R's BLAS and LAPACK are OpenBLAS. install_packages.R checks this too, but
-#       BEFORE the later apt layers; this re-checks the final image.
-#   Beyond the doctor's probe, it also launches headless chromium through
-#   chromote and webshot2 (the vistool screenshot path, #25).
+#       BEFORE the later apt layers; this re-checks the final image,
+#     - headless chromium starts through chromote and webshot2 (the vistool
+#       screenshot path, #25).
+#
+# Also the doctor's check (#29): scripts/yolobox-doctor.sh runs this script in a
+# probe container and translates its report lines. So keep the report format
+# ("  [PASS] msg", "  [FAIL] msg", detail lines indented 9 spaces) or update the
+# doctor's parser with it.
 #
 # Scope
 #   Only what the image itself provides. What yolobox adds at launch (entrypoint,
@@ -44,7 +48,7 @@ if [ "$u" = yolo ]; then ok "running as yolo"; else bad "running as '${u:-?}', e
 # check runs at build time, when nothing is mounted yet. So only PATH entries
 # outside $HOME count. User installs under ~/.local/bin are skipped, not flagged,
 # so re-running this in a box still works. Lists:
-#   - the core stack (also probed by scripts/yolobox-doctor.sh),
+#   - the core stack,
 #   - CLIs this image adds, installed in different ways (npm -g, release binaries,
 #     uv tools, apt). npm's global prefix in the base image is under $HOME
 #     (cspell and defuddle were once hidden that way).
