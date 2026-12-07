@@ -10,7 +10,8 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 .
 ├── CLAUDE.md              # rules
 ├── README.md              # this file
-├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push)
+├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push),
+│                          #     lint-scripts.yml (shellcheck)
 ├── scripts/
 │   └── yolobox-doctor.sh  # OS-independent read-only diagnostic (run on the host)
 └── yolobox/
@@ -19,7 +20,8 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
     ├── gitconfig          # system-wide git config (delta pager) → /etc/gitconfig
     ├── zshrc              # interactive shell config → /etc/zsh/zshrc.d/10-slds.zsh
     ├── zsh_aliases        # aliases sourced by zshrc → /etc/zsh/zsh_aliases
-    └── starship-extra.toml  # prompt overrides, merged with the base preset → /etc/starship.toml
+    ├── starship-extra.toml  # prompt overrides, merged with the base preset → /etc/starship.toml
+    └── image-check.sh     # final build step: asserts the in-image contract (see *Checks*)
 ```
 
 ## Base image and user model
@@ -49,6 +51,24 @@ digests into one multi-arch manifest under the human-readable tags.
 | pull request to `main` (same path filter) | build **only** (no push — fail fast on either arch) |
 | manual `workflow_dispatch` | build **+ push** (cached re-run; for a fully fresh rebuild use the weekly no-cache cron) |
 | weekly cron (Sun 03:00 UTC) | bump R PPM date + **no-cache** rebuild + push + commit the bump |
+
+**Checks.** Two kinds of tests run in CI:
+
+- **Inside the build.** `install_packages.R` loads every baked R package and
+  asserts OpenBLAS (see *Build-time smoke test*). The Dockerfile's **last step**
+  runs `yolobox/image-check.sh` as the default user against the finished image:
+  the user is `yolo`, the core tools (`claude`, `R`, `Rscript`, `node`, `npm`,
+  `git`, `rg`, `jq`) are on `PATH`, `OPENBLAS_NUM_THREADS=1` and `LC_NUMERIC=C`
+  are set, and R still uses OpenBLAS after all later layers. Any failure fails the
+  build, on both arches and on PRs, and also in a plain local `docker build`. The
+  script stays in the image, so you can re-run it in a box:
+  `sh /usr/local/share/slds-yolobox/image-check.sh`. It covers only what the image
+  provides; what yolobox adds at launch (entrypoint, home volume, mounts) is
+  checked in a running box by `scripts/yolobox-check.sh`.
+- **Shell lint.** [`.github/workflows/lint-scripts.yml`](.github/workflows/lint-scripts.yml)
+  runs `shellcheck -S warning` on `scripts/*.sh` and `yolobox/*.sh` for pushes and
+  PRs that touch them. It is separate from the image build, so a script-only change
+  is linted in seconds and doesn't trigger the image build.
 
 **Tags pushed** (default branch): `:latest` (moves every build), `:<git-sha>`
 (immutable per commit), `:YYYY-MM-DD` (dated snapshot).
@@ -125,7 +145,9 @@ sh scripts/yolobox-doctor.sh               # full host-side report
 ```
 
 It is POSIX `sh` (runs under dash on WSL2-Ubuntu, bash on macOS, …) and exits
-non-zero if any check fails — so it doubles as a CI smoke test. It does not mutate
+non-zero if any check fails. (It is not a CI test: it checks the host toolchain and
+fails without the `yolobox` binary. CI checks the image with `image-check.sh`
+instead; see *Checks* above.) It does not mutate
 host state: the image check runs in a throwaway `docker run --rm` probe container
 (ephemeral, auto-removed). Run it from the repo root so the host-side line-ending
 check can find the scripts.

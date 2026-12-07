@@ -523,3 +523,13 @@ LABEL org.opencontainers.image.title="slds-yolobox" \
 # launched from this image keep dropping privileges by default.
 USER yolo
 WORKDIR /home/yolo
+
+# Final image check (issue #17): assert the in-image contract AS the default
+# user, after every other layer — user is yolo, core tools on PATH,
+# OPENBLAS_NUM_THREADS / LC_NUMERIC set, R still on OpenBLAS. A failure fails the
+# build, so CI (both arches, PRs too) and local builds catch a broken image before
+# it is pushed. See yolobox/image-check.sh. The script stays in the image so it
+# can be re-run inside a box. Plain COPY (root-owned, no --chmod) + `sh` keeps
+# this working with the legacy builder, without buildx.
+COPY image-check.sh /usr/local/share/slds-yolobox/image-check.sh
+RUN sh /usr/local/share/slds-yolobox/image-check.sh
