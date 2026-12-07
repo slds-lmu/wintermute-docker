@@ -153,6 +153,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # outside the PPM date pin (same caveat as vistool itself). We do NOT install
 # chromium-driver: chromote drives the browser over the DevTools protocol, not via
 # chromedriver. CHROMOTE_CHROME pins the binary so chromote skips auto-discovery.
+#
+# --no-sandbox (#25): Chromium's own sandbox needs unprivileged user namespaces,
+# which the container's default confinement (seccomp/AppArmor) blocks, so
+# chromium exits with "No usable sandbox!" (verified in a box). chromote only adds --no-sandbox when it detects Docker via
+# /.dockerenv, which podman, Apple `container` and BuildKit RUN steps don't
+# create. So we set the flag in chromium itself: the xtradeb /usr/bin/chromium
+# wrapper sources every file in /etc/chromium.d/ before launching, and this
+# drop-in appends --no-sandbox to CHROMIUM_FLAGS for every caller (chromote,
+# webshot2, quarto, a direct call) on every runtime. The container is the
+# security boundary; chromote already does the same under Docker.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends software-properties-common \
     && add-apt-repository -y ppa:xtradeb/apps \
@@ -165,6 +175,13 @@ RUN apt-get update \
     # chromium itself is manually installed, so --auto-remove won't touch it.
     && apt-get purge -y --auto-remove software-properties-common \
     && rm -rf /var/lib/apt/lists/* \
+    # The --no-sandbox drop-in (see the block comment above). "zz-" sorts it after
+    # the package's own drop-ins (default-flags, dev-shm, extensions).
+    && printf '%s\n' \
+       '# slds-yolobox (#25): chromium sandbox is unusable in the container; the' \
+       '# container is the boundary. Sourced by /usr/bin/chromium.' \
+       'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' \
+       > /etc/chromium.d/zz-slds-no-sandbox \
     && chromium --version
 ENV CHROMOTE_CHROME=/usr/bin/chromium
 

@@ -11,6 +11,8 @@
 #     - OPENBLAS_NUM_THREADS=1 and LC_NUMERIC=C are set,
 #     - R's BLAS and LAPACK are OpenBLAS. install_packages.R checks this too, but
 #       BEFORE the later apt layers; this re-checks the final image.
+#   Beyond the doctor's probe, it also launches headless chromium through
+#   chromote and webshot2 (the vistool screenshot path, #25).
 #
 # Scope
 #   Only what the image itself provides. What yolobox adds at launch (entrypoint,
@@ -59,6 +61,44 @@ if command -v Rscript >/dev/null 2>&1; then
     *[Oo]pen[Bb][Ll][Aa][Ss]*) ok "R LAPACK is OpenBLAS: $lapack" ;;
     *) bad "R LAPACK is not OpenBLAS: ${lapack:-<none>}" ;;
   esac
+fi
+
+# Headless chromium actually starts and renders, via the same chromote ->
+# webshot2 path vistool uses for its plotly screenshots (#25). Loading the R
+# packages (install_packages.R) doesn't prove chromium can launch in the
+# container. A local HTML file, so no network is needed. Under `timeout` so a hung
+# browser fails the check instead of stalling the build. The R code prints one
+# "CHROME_OK <1+1> <png bytes>" line on success; anything else is a FAIL, shown
+# with the error lines of R's output.
+if [ ! -x "${CHROMOTE_CHROME:-}" ]; then
+  bad "CHROMOTE_CHROME='${CHROMOTE_CHROME:-unset}' is not an executable chromium"
+elif command -v Rscript >/dev/null 2>&1; then
+  tmo=""; command -v timeout >/dev/null 2>&1 && tmo="timeout 120"
+  cout=$($tmo Rscript -e '
+    d <- tempfile("slds-chrome-check"); dir.create(d)
+    b <- chromote::ChromoteSession$new()
+    v <- b$Runtime$evaluate("1+1")$result$value
+    b$close()
+    html <- file.path(d, "t.html"); png <- file.path(d, "t.png")
+    writeLines("<html><body><h1>slds-yolobox</h1></body></html>", html)
+    invisible(webshot2::webshot(paste0("file://", html), png, vwidth = 200, vheight = 100))
+    cat("CHROME_OK", v, file.size(png), "\n")
+    unlink(d, recursive = TRUE)
+  ' 2>&1)
+  # Split the marker line into its fields: CHROME_OK <value> <bytes>.
+  read -r _ val bytes <<EOF
+$(printf '%s\n' "$cout" | grep '^CHROME_OK ' | tail -1)
+EOF
+  if [ "${val:-}" = 2 ] && [ "${bytes:-0}" -gt 0 ] 2>/dev/null; then
+    ok "chromium starts via chromote and webshot2 renders a page (${bytes} byte PNG)"
+  else
+    bad "chromium via chromote/webshot2 failed — vistool screenshots would break:"
+    # Prefer R's error lines ("Error…", rlang's "! …") and chromium's "ERROR:"
+    # log lines over the traceback; fall back to the last lines of output.
+    errs=$(printf '%s\n' "$cout" | grep -E '^(Error|!)|ERROR:' | head -5)
+    [ -n "$errs" ] || errs=$(printf '%s\n' "$cout" | grep -v '^[[:space:]]*$' | tail -5)
+    printf '%s\n' "$errs" | sed 's/^/         /'
+  fi
 fi
 
 if [ "$fail" -eq 0 ]; then echo "image check: all passed"; else echo "image check: FAILED"; fi

@@ -64,7 +64,9 @@ digests into one multi-arch manifest under the human-readable tags.
   runs `yolobox/image-check.sh` as the default user against the finished image:
   the user is `yolo`, the core tools (`claude`, `R`, `Rscript`, `node`, `npm`,
   `git`, `rg`, `jq`) are on `PATH`, `OPENBLAS_NUM_THREADS=1` and `LC_NUMERIC=C`
-  are set, and R still uses OpenBLAS after all later layers. Any failure fails the
+  are set, R still uses OpenBLAS after all later layers, and headless chromium
+  starts via `chromote` and renders a page with `webshot2` (vistool's screenshot
+  path; loading the packages alone doesn't prove that). Any failure fails the
   build, on both arches and on PRs, and also in a plain local `docker build`. The
   script stays in the image, so you can re-run it in a box:
   `sh /usr/local/share/slds-yolobox/image-check.sh`. It covers only what the image
@@ -240,6 +242,10 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
 3. **Headless Chromium** — `chromium` from the xtradeb PPA (multi-arch amd64+arm64),
    for the R `webshot2`/`chromote` stack used by `vistool`; `CHROMOTE_CHROME` points
    at it. See *R packages* for why this PPA (and not apt/Google Chrome).
+   Chromium always runs with **`--no-sandbox`** (a drop-in in `/etc/chromium.d/`):
+   its own sandbox needs user namespaces, which the container blocks, and
+   chromote adds the flag itself only when it detects Docker (`/.dockerenv`), not
+   under podman or Apple `container`. The container is the security boundary.
 4. **LaTeX / document toolchain** — pandoc, tidy, qpdf, poppler-utils, lmodern,
    `texlive-full`, plus **`quarto`** (Posit's publishing system, installed from
    its multi-arch GitHub-release `.deb`; renders `.qmd`/Rmd via the bundled
