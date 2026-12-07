@@ -93,9 +93,9 @@ permissions:
   contents: read    # actions/checkout needs to read the repo
   packages: write   # docker/build-push-action needs to push to ghcr.io
 
-# Reusable image reference — used by both jobs. Lowercased because ghcr
-# requires the namespace to be lowercase, and "slds-lmu" already is, but
-# this keeps the workflow safe if reused under a mixed-case org name.
+# Reusable image reference — used by both jobs. Not lowercased: ghcr requires
+# a lowercase namespace, and the owner "slds-lmu" already is. Reusing this
+# workflow under a mixed-case org would need an explicit lowercasing step.
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/slds-yolobox
 

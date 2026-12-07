@@ -1,7 +1,18 @@
+# Dockerfile — builds the slds-yolobox image: the SLDS data-science / dev
+# sandbox, layered on the upstream ghcr.io/finbarr/yolobox base.
+#
+# Built and pushed by CI for linux/amd64 + linux/arm64
+# (.github/workflows/docker-yolobox.yml) as ghcr.io/slds-lmu/slds-yolobox.
+# Build context is this directory; besides this file the build reads
+# install_packages.R (R packages), gitconfig, zshrc, zsh_aliases,
+# starship-extra.toml (shell / git config) and image-check.sh (final check).
+# Must build with a plain `docker build` (legacy builder, no buildx features).
+# User-facing overview of what is installed: README.md, "What's installed".
+
 FROM ghcr.io/finbarr/yolobox:latest
 
 # Upstream image runs as the unprivileged `yolo` user; switch to root for the
-# apt / pip / R installs below. Restore the default user at the end.
+# apt / R / uv / npm installs below. Restore the default user at the end.
 USER root
 
 # Run every RUN below under bash with `pipefail` (issue #15). The default
@@ -156,13 +167,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #
 # --no-sandbox (#25): Chromium's own sandbox needs unprivileged user namespaces,
 # which the container's default confinement (seccomp/AppArmor) blocks, so
-# chromium exits with "No usable sandbox!" (verified in a box). chromote only adds --no-sandbox when it detects Docker via
-# /.dockerenv, which podman, Apple `container` and BuildKit RUN steps don't
-# create. So we set the flag in chromium itself: the xtradeb /usr/bin/chromium
-# wrapper sources every file in /etc/chromium.d/ before launching, and this
-# drop-in appends --no-sandbox to CHROMIUM_FLAGS for every caller (chromote,
-# webshot2, quarto, a direct call) on every runtime. The container is the
-# security boundary; chromote already does the same under Docker.
+# chromium exits with "No usable sandbox!" (verified in a box). chromote only
+# adds --no-sandbox when it detects Docker via /.dockerenv, which podman, Apple
+# `container` and BuildKit RUN steps don't create. So we set the flag in
+# chromium itself: the xtradeb /usr/bin/chromium wrapper sources every file in
+# /etc/chromium.d/ before launching, and this drop-in appends --no-sandbox to
+# CHROMIUM_FLAGS for every caller (chromote, webshot2, quarto, a direct call) on
+# every runtime. The container is the security boundary; chromote already does
+# the same under Docker.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends software-properties-common \
     && add-apt-repository -y ppa:xtradeb/apps \
@@ -362,8 +374,8 @@ RUN echo 'path-include=/usr/share/doc/fzf/examples/*' \
         zsh-syntax-highlighting \
     && rm -rf /var/lib/apt/lists/*
 
-# starship: cross-shell prompt (Rust binary). The plain-text-symbols preset
-# avoids requiring a Nerd Font in the host terminal.
+# starship: cross-shell prompt (Rust binary). Its config is composed in the
+# shell-setup block below.
 RUN curl --retry 3 -fsSL https://starship.rs/install.sh \
         | sh -s -- --yes --bin-dir /usr/local/bin \
     && starship --version

@@ -54,7 +54,8 @@
 #   lacks it). Colour is used only on a TTY.
 #
 # Exit status
-#   0 = no FAIL (WARN is allowed),  1 = at least one FAIL.
+#   0 = no FAIL (WARN is allowed),  1 = at least one FAIL,
+#   2 = bad usage (unknown argument).
 #
 # Usage
 #   sh scripts/yolobox-doctor.sh              # full host-side report
