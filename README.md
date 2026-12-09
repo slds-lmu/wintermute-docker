@@ -302,14 +302,19 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    MkDocs** (so the chair intranet, `slds-lmu/wintermute-intranet`, can be built
    with `mkdocs build --strict` in the box; `mkdocs-material` is **pinned** to the
    intranet builder's version via the `MKDOCS_MATERIAL_VERSION` build arg — bump
-   it when the intranet bumps `squidfunk/mkdocs-material`) (see *Python packages*
-   below).
+   it when the intranet bumps `squidfunk/mkdocs-material`), and `ruff` (Python
+   linter, which `make verify` in the wintermute-vms repos needs) (see *Python
+   packages* below).
 7. **Tooling binaries** — `air` (R formatter) and `jarl` (R linter, built on air —
    same cargo-dist installer), `starship` prompt, `yq`, `gitleaks` (secret
    scanner for git repos/files), `glow`, `gh-dash` (terminal dashboard for
    GitHub PRs/issues; run it as **`gh-dash`** — it ships as a plain binary, not a
    gh extension, so `gh dash` only works after a one-time per-user
-   `gh alias set --shell dash 'gh-dash "$@"'`), plus `cspell` (source-code-aware spell
+   `gh alias set --shell dash 'gh-dash "$@"'`), `tofu` (OpenTofu, for `make
+   verify` in wintermute-vms `gpu/`; **pinned** via the `TOFU_VERSION` build arg
+   to the version wintermute-vms CI uses, bump it when that repo bumps its
+   `TOFU_VERSION`; the download is checked against the release's SHA256SUMS),
+   plus `cspell` (source-code-aware spell
    checker) and `defuddle` (extracts a web page's main content as clean
    HTML/Markdown), both installed as npm global CLIs into `/usr/local`. The base
    image sets npm's global prefix to `~/.npm-global`, which the home volume
@@ -336,11 +341,12 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
 > recorded in the image as `SLDS_PPM_DATE`).
 > The non-R binaries fetched from upstream releases — `yq`, `air`, `jarl`,
 > `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `gh-dash`, `ansible-core` (+ its Galaxy
-> collections), and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
-> `releases/latest`, so their versions float with each (no-cache) rebuild. One
-> deliberate exception: `mkdocs-material` is pinned (`MKDOCS_MATERIAL_VERSION`) to
-> match the intranet's production builder; `mkdocs` and Material's other deps still
-> float within its constraints. Claude Code is not fetched here at all (inherited from
+> collections), `ruff`, and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
+> `releases/latest`, so their versions float with each (no-cache) rebuild. Two
+> deliberate exceptions: `mkdocs-material` is pinned (`MKDOCS_MATERIAL_VERSION`) to
+> match the intranet's production builder (`mkdocs` and Material's other deps still
+> float within its constraints), and `tofu` is pinned (`TOFU_VERSION`) to match
+> wintermute-vms CI. Claude Code is not fetched here at all (inherited from
 > the base image, self-updater left enabled), so the *image's* version moves only
 > when the base image does — but a running box may self-update past it. The weekly
 > no-cache cron re-resolves the floating tools above.

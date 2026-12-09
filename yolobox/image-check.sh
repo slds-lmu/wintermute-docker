@@ -71,7 +71,7 @@ sys_which() {
 }
 for t in claude R Rscript node npm git rg jq \
          cspell defuddle yq air jarl starship gitleaks glow gh-dash quarto typst \
-         copier mkdocs ansible; do
+         copier mkdocs ansible ruff tofu; do
   if p=$(sys_which "$t"); then
     ok "on PATH outside \$HOME: $p"
   elif command -v "$t" >/dev/null 2>&1; then

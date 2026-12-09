@@ -306,6 +306,17 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
     && rm -rf /root/.ansible \
     && ansible-playbook --version
 
+# ruff: Python linter (Rust binary, shipped as a PyPI wheel). `make verify` in
+# the wintermute-vms repos runs `ruff check` (cpu/ and gpu/ scripts/verify.sh);
+# without it on PATH, verify fails in any checkout that lacks the host-built
+# `.tools` venv (worktree, fresh clone, PR checkout) (#33).
+# Same isolated-uv-tool pattern as copier/ansible-core above; version floats.
+# That is safe for verify: it selects only stable rule groups explicitly
+# (E4,E7,E9,F,I), so the result does not depend on ruff's default rule set.
+RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+        uv tool install --no-cache ruff \
+    && ruff --version
+
 # mkdocs + Material for MkDocs: static-site generator used by the chair intranet
 # (slds-lmu/wintermute-intranet), so `mkdocs build --strict` and a rendered-page
 # check can run in the box before a push instead of only in CI. (Giving the box
@@ -430,6 +441,33 @@ RUN arch="$(dpkg --print-architecture)" \
         "https://github.com/dlvhdr/gh-dash/releases/download/${tag}/gh-dash_${tag}_linux-${arch}" \
     && chmod +x /usr/local/bin/gh-dash \
     && gh-dash --version
+
+# tofu (OpenTofu): infrastructure-as-code CLI (Go binary). `make verify` in
+# wintermute-vms gpu/ runs `tofu fmt`, `init -backend=false` and `validate`
+# (gpu/scripts/verify.sh) (#33). `init` downloads the providers at run time, so
+# that step needs network in the box.
+# DELIBERATE PIN (exception to the float-everything rule for non-R tools, like
+# MKDOCS_MATERIAL_VERSION above): TOFU_VERSION matches `TOFU_VERSION` in
+# wintermute-vms .github/workflows/ci.yml, so `make verify` in the box checks
+# with the same OpenTofu as CI. When wintermute-vms bumps it, bump this ARG too.
+# Because the version is pinned, the tarball is verified against the release's
+# SHA256SUMS file (sha256sum -c fails the build on a mismatch, and also when the
+# sums file has no line for the asset). dpkg's amd64/arm64 match the asset
+# suffixes verbatim. The tarball also holds CHANGELOG/LICENSE/README; extract
+# only the binary into /usr/local/bin. --no-same-owner: as root, tar would
+# otherwise keep the release builder's uid/gid on the file.
+ARG TOFU_VERSION=1.12.3
+RUN arch="$(dpkg --print-architecture)" \
+    && asset="tofu_${TOFU_VERSION}_linux_${arch}.tar.gz" \
+    && base="https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}" \
+    && tmp="$(mktemp -d)" \
+    && curl --retry 3 -fsSL -o "${tmp}/${asset}" "${base}/${asset}" \
+    && curl --retry 3 -fsSL -o "${tmp}/SHA256SUMS" "${base}/tofu_${TOFU_VERSION}_SHA256SUMS" \
+    # Keep only the asset's line (exact name, end-anchored) and check it.
+    && (cd "${tmp}" && grep " ${asset}\$" SHA256SUMS | sha256sum -c -) \
+    && tar -xzf "${tmp}/${asset}" --no-same-owner -C /usr/local/bin tofu \
+    && rm -rf "${tmp}" \
+    && tofu version
 
 # glow: Charm.sh terminal Markdown renderer. Not in Ubuntu 24.04 noble repos
 # (lands in 25.04+), so we use Charm's official apt repo. The key is scoped
