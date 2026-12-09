@@ -1,0 +1,32 @@
+# dependabot.yml — Dependabot version updates for this repo, GitHub Actions only.
+#
+# Purpose: open a PR when an action used in .github/workflows/ gets a new major
+# version, so deprecations (e.g. the Node 20 runtime, #27) are caught early
+# instead of surfacing as run annotations. The workflows reference major tags
+# (`@v7`), so Dependabot only proposes a change when a new major appears.
+#
+# Deliberately narrow (the org declined Dependabot org-wide, see
+# slds-ghadmin DECISIONS.md; several org repos use this same per-repo setup):
+#   - only the `github-actions` ecosystem. Nothing else here declares versions
+#     Dependabot could track: the Dockerfile's FROM is `:latest` on purpose, the
+#     CLIs in the image float (`releases/latest`, `uv tool`, `npm -g`), and the two
+#     pins (TOFU_VERSION, MKDOCS_MATERIAL_VERSION) follow other repos, not upstream;
+#   - monthly, with all actions grouped into one PR.
+# Review each PR's release notes before merging: a major can change inputs.
+# A PR touching docker-yolobox.yml also triggers a (build-only) image build.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    # "/" means the workflows in .github/workflows/.
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    # One PR for all action bumps of a run, instead of one PR per action.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    # Conventional-commit prefix, matching this repo's history (`ci: ...`).
+    commit-message:
+      prefix: "ci"

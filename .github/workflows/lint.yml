@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Install from Ubuntu's apt rather than relying on whatever the runner
       # image happens to ship, so the shellcheck version is predictable.
@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Same cargo-dist installers the Dockerfile uses for the image's air and
       # jarl. They put the binaries in ~/.local/bin, which is then added to PATH
@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Official download script; drops the actionlint binary into the current
       # directory. actionlint runs the runner's preinstalled shellcheck on every
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # The runner ships node/npx; `npx --yes` fetches cspell without a prompt.
       # Without file arguments cspell checks the `files` globs from cspell.json

@@ -16,7 +16,9 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 ├── cspell.json            # spell-check config (cSpell editor extension, `cspell` CLI, CI)
 ├── .cspell/
 │   └── project-words.txt  # project word list referenced by cspell.json
-├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push),
+├── .github/
+│   ├── dependabot.yml     # monthly PR for new major versions of the actions used in CI
+│   └── workflows/         # CI: docker-yolobox.yml (multi-arch build + push),
 │                          #     lint.yml (shellcheck, air + jarl, actionlint, cspell)
 ├── scripts/
 │   ├── yolobox-doctor.sh  # OS-independent read-only diagnostic (run on the host)
@@ -103,6 +105,14 @@ runs only test, so a new push to the same PR cancels the outdated run.
   It is separate from the image build, so a lint-only change is checked in
   seconds and doesn't trigger the image build. The tools float with each run, so a
   new release can add a rule and flag code that passed before.
+
+**Action updates.** The workflows reference each action by its major tag
+(`actions/checkout@v7`, …). [Dependabot](.github/dependabot.yml) checks monthly
+and opens one PR that bumps every action with a new major, so a deprecated
+runtime (like Node 20, #27) shows up as a PR instead of as warnings on the runs.
+It covers only the actions: the image's tools float or follow other repos (see
+the *Reproducibility note* below). Read the release notes before merging, since a
+major version can change inputs.
 
 **Tags pushed** (default branch): `:latest` (moves every build), `:<git-sha>`
 (immutable per commit), `:YYYY-MM-DD` (dated snapshot).

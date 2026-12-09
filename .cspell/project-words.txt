@@ -30,6 +30,7 @@ CVXR
 dearmor
 defuddle
 dlvhdr
+dockerbuild
 documentclass
 dpkg
 dpkg's
@@ -61,6 +62,7 @@ ggplots
 ggpubr
 ggrepel
 ggthemes
+ghadmin
 Ghostscript
 glmnet
 GLPK
