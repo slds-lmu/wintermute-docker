@@ -1,12 +1,14 @@
-# Purpose: Static checks for the repo's code (issues #17, #30). Three jobs,
-# each finishing in seconds:
+# Purpose: Static checks for the repo's code and prose (issues #17, #30, #28).
+# Four jobs, each finishing in seconds:
 #   - shellcheck — the diagnostics in scripts/ (yolobox-doctor.sh,
 #                  yolobox-check.sh) and the shell scripts shipped into the
 #                  image (yolobox/*.sh);
 #   - r          — air (formatter, settings in air.toml) and jarl (linter) on
 #                  every R file, today yolobox/install_packages.R;
 #   - actionlint — the GitHub workflows themselves (expression typos, bad `if:`
-#                  conditions, and shellcheck on the `run:` blocks).
+#                  conditions, and shellcheck on the `run:` blocks);
+#   - cspell     — spelling in every file of the repo (config in cspell.json,
+#                  project words in .cspell/project-words.txt).
 # Kept separate from docker-yolobox.yml on purpose: a lint-only change must not
 # trigger the hour-long multi-arch image build. (A change to install_packages.R
 # triggers both: it is linted here AND rebuilt there.)
@@ -19,24 +21,13 @@
 name: Lint
 
 on:
-  # Lint on every push to main and every PR that touches a checked file, the
-  # air config, or any workflow (actionlint covers all of them, this one too).
+  # Lint on every push to main and every PR, with no path filter: cspell checks
+  # every file in the repo, so any change can need it, and all four jobs together
+  # take well under a minute.
   push:
     branches: [main]
-    paths:
-      - "scripts/**"
-      - "yolobox/*.sh"
-      - "**/*.R"
-      - "air.toml"
-      - ".github/workflows/**"
   pull_request:
     branches: [main]
-    paths:
-      - "scripts/**"
-      - "yolobox/*.sh"
-      - "**/*.R"
-      - "air.toml"
-      - ".github/workflows/**"
   # Manual trigger from the Actions tab.
   workflow_dispatch:
 
@@ -117,3 +108,21 @@ jobs:
 
       - name: Run actionlint
         run: ./actionlint -color
+
+  cspell:
+    name: cspell
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # The runner ships node/npx; `npx --yes` fetches cspell without a prompt.
+      # Without file arguments cspell checks the `files` globs from cspell.json
+      # (every file except LICENSE and the word list). Fails on any unknown
+      # word: fix the typo, or add a legitimate word to
+      # .cspell/project-words.txt. Same command works locally from the repo root
+      # (`cspell lint --no-progress`; cspell is on PATH in the image).
+      - name: Spell check (cspell)
+        run: |
+          npx --yes cspell@latest --version
+          npx --yes cspell@latest lint --no-progress

@@ -52,7 +52,7 @@
 # Portability
 #   POSIX sh only (runs under dash on WSL2-Ubuntu, bash 3.2 on macOS, busybox
 #   ash, …). No bashisms, no `local`, no `echo -e`, no `readlink -f` (macOS
-#   lacks it). Colour is used only on a TTY.
+#   lacks it). Color is used only on a TTY.
 #
 # Exit status
 #   0 = no FAIL (WARN is allowed),  1 = at least one FAIL,
@@ -76,7 +76,7 @@ done
 TAB=$(printf '\t')
 
 # ── Reporting helpers ─────────────────────────────────────────────────────────
-# Colour only when stdout is a terminal, so pasted reports stay clean.
+# Color only when stdout is a terminal, so pasted reports stay clean.
 if [ -t 1 ]; then
   C_GREEN=$(printf '\033[32m'); C_YELLOW=$(printf '\033[33m')
   C_RED=$(printf '\033[31m');   C_BLUE=$(printf '\033[36m')
@@ -100,8 +100,8 @@ fail()    {
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# Strip ANSI colour escape sequences from stdin. Some tools (e.g. yolobox) emit
-# colour codes unconditionally — even when piped — which would litter a report.
+# Strip ANSI color escape sequences from stdin. Some tools (e.g. yolobox) emit
+# color codes unconditionally — even when piped — which would litter a report.
 strip_ansi() {
   _esc=$(printf '\033')
   sed "s/${_esc}\[[0-9;]*m//g"
@@ -171,7 +171,7 @@ section "yolobox & container runtime"
 # IMPORTANT: `yolobox --version` (with dashes) FORWARDS to the default harness
 # and prints e.g. "2.1.170 (Claude Code)" — that's Claude Code, not yolobox.
 # yolobox's *own* version comes from the `version` SUBCOMMAND (no dashes):
-# `yolobox version` -> "yolobox 0.18.4 (linux/amd64)". Strip its ANSI colour.
+# `yolobox version` -> "yolobox 0.18.4 (linux/amd64)". Strip its ANSI color.
 if have yolobox; then
   pass "yolobox on PATH: $(command -v yolobox)"
   yb_ver=$(yolobox version 2>/dev/null | head -1 | strip_ansi)

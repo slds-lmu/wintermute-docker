@@ -30,7 +30,7 @@
 #   against a read-only mount in-box, but real writes on the host. For the
 #   host-side setup report run scripts/yolobox-doctor.sh instead.
 #
-# Portability: POSIX sh (dash/ash/bash). Colour only on a TTY.
+# Portability: POSIX sh (dash/ash/bash). Color only on a TTY.
 #
 # Usage
 #   sh yolobox-check.sh         # run every check (incl. the heavy R/LaTeX stack)

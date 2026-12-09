@@ -23,7 +23,7 @@
 	pager = delta
 [interactive]
 	# diffFilter runs delta in --color-only mode so `git add -p` and similar
-	# interactive flows get coloured but still parseable diffs.
+	# interactive flows get colored but still parseable diffs.
 	diffFilter = delta --color-only
 [delta]
 	navigate = true       # n / N to jump between files inside the pager

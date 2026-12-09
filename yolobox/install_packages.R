@@ -169,8 +169,8 @@ pkgs <- c(
   "ggrepel",         # ggrepel: non-overlapping text/label geoms for ggplot
   "ggforce",         # ggforce: extra ggplot geoms/facets (zoom, marks, ...)
   "ggthemes",        # ggthemes: additional ggplot themes and scales
-  "ggnewscale",      # ggnewscale: multiple independent colour/fill scales per ggplot
-  "viridis",         # viridis: perceptually-uniform colour scales
+  "ggnewscale",      # ggnewscale: multiple independent color/fill scales per ggplot
+  "viridis",         # viridis: perceptually-uniform color scales
   "plotly",          # plotly: interactive HTML plots (ggplotly)
   "scatterplot3d",   # scatterplot3d: base-graphics 3D scatter plots
   "plot3D",          # plot3D: base-graphics 3D surfaces/scatter
@@ -188,7 +188,7 @@ pkgs <- c(
   "ranger",          # ranger: fast random forests
   "kernlab",         # kernlab: kernel methods incl. SVMs (ksvm)
   "e1071",           # e1071: SVMs, naive Bayes, and misc stats utilities
-  "kknn",            # kknn: weighted k-nearest-neighbour learner
+  "kknn",            # kknn: weighted k-nearest-neighbor learner
   "party",           # party: conditional-inference trees/forests
   "partykit",        # partykit: toolkit for recursive partitioning / tree plots
   "DiceKriging",     # DiceKriging: Gaussian-process/kriging models (MBO demos)

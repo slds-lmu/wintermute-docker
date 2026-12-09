@@ -1,48 +1,41 @@
-// cspell.json — spell-check config for VS Code / Cursor / `cspell` CLI.
-// Consumed by the cSpell extension when this file sits at the workspace
-// root, and by the `cspell` CLI for repo-wide lints. Format: JSONC
-// (// comments allowed). Hand-edited; picked up automatically with no
-// reload step.
+// cspell.json — spell-check config for this repo (#28).
+// Read by the cSpell editor extension (VS Code / Cursor) when this file sits at
+// the workspace root, by the `cspell` CLI, and by the `cspell` job in
+// .github/workflows/lint.yml. Run locally from the repo root (cspell is on PATH
+// in the image):  cspell lint --no-progress
+// Format: JSONC (// comments allowed). Hand-edited.
 {
   "version": "0.2",
-  "language": "en-US", // we always use American English
+  "language": "en-US", // American English throughout (color, neighbor, …)
   "useGitignore": true, // respect .gitignore (avoids checking generated/ignored files)
-  // additional paths to ignore beyond .gitignore
+  // File scope: every file in the repo, checked as a whole (code included, not
+  // just comments), so a new file type is covered without touching this list.
+  // Dot-paths need their own globs: `**/*` does not descend into them.
+  "files": ["**/*", ".github/**/*", ".gitattributes"],
+  // Paths left out of the check.
   "ignorePaths": [
-    "TODO.md"       // operator's private German scratch list
+    "LICENSE", // verbatim MIT text, not ours to edit
+    ".cspell/project-words.txt" // the word list itself
   ],
-  // File-type scope. Path-globs.
-  "files": [
-    "**/*.json", "**/*.jsonc",
-    "**/*.sh"
-  ],
-  // Active dictionaries.
+  // Dictionaries on top of the ones cspell enables per file type (shell, R,
+  // Dockerfile, markdown, …). The data-science ones cover many R packages and ML
+  // terms the lecture stack brings in; `docker` the Dockerfile vocabulary.
   "dictionaries": [
     "project-words",
-    "shellscript"
+    "data-science",
+    "data-science-tools",
+    "data-science-models",
+    "r",
+    "docker"
   ],
+  // Project words: tool and package names, abbreviations, and variable names in
+  // the scripts. Built from a cspell run over this repo; add a word when a new
+  // legitimate one gets flagged (one per line, sorted).
   "dictionaryDefinitions": [
     {
       "name": "project-words",
       "path": "./.cspell/project-words.txt",
       "addWords": true
-    }
-  ],
-  // restrict to `//` and `/* */` comment text
-  "languageSettings": [
-    {
-      "languageId": "json,jsonc",
-      "includeRegExpList": ["CStyleComment"]
-    },
-    {
-      // Shell scripts: `#` comments plus single-line quoted strings.
-      // The string regexes catch typos in literals
-      "languageId": "shellscript",
-      "includeRegExpList": [
-        "/(?:^|\\s)#[^\\n]*/g",
-        "/\"[^\"\\n]*\"/g",
-        "/'[^'\\n]*'/g"
-      ]
     }
   ]
 }

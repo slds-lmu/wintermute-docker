@@ -13,11 +13,11 @@ image — **yolobox** — a data-science / dev sandbox layered on top of the ups
 ├── README.md              # this file
 ├── .gitattributes         # forces LF line endings for all text files (Windows checkouts)
 ├── air.toml               # R formatter settings (same as the SLDS / mlr-org R repos)
-├── cspell.json            # spell-check config (cSpell editor extension / `cspell` CLI)
+├── cspell.json            # spell-check config (cSpell editor extension, `cspell` CLI, CI)
 ├── .cspell/
 │   └── project-words.txt  # project word list referenced by cspell.json
 ├── .github/workflows/     # CI: docker-yolobox.yml (multi-arch build + push),
-│                          #     lint.yml (shellcheck, air + jarl, actionlint)
+│                          #     lint.yml (shellcheck, air + jarl, actionlint, cspell)
 ├── scripts/
 │   ├── yolobox-doctor.sh  # OS-independent read-only diagnostic (run on the host)
 │   └── yolobox-check.sh   # safety + functionality check of a running box (run inside a box)
@@ -83,14 +83,22 @@ runs only test, so a new push to the same PR cancels the outdated run.
   `sh /usr/local/share/slds-yolobox/image-check.sh`. It covers only what the image
   provides; what yolobox adds at launch (entrypoint, home volume, mounts) is
   checked in a running box by `scripts/yolobox-check.sh`.
-- **Lint.** [`.github/workflows/lint.yml`](.github/workflows/lint.yml) runs three
-  quick jobs for pushes and PRs that touch a checked file:
+- **Lint.** [`.github/workflows/lint.yml`](.github/workflows/lint.yml) runs four
+  quick jobs on every push to `main` and every PR (no path filter, since cspell
+  covers every file):
   - `shellcheck -S warning` on `scripts/*.sh` and `yolobox/*.sh`;
   - `air format --check` and `jarl check` on the R code (`install_packages.R`).
     air is the R formatter, with the same settings as the SLDS / mlr-org R repos
     ([`air.toml`](air.toml)); run `air format .` before committing an R change.
     jarl is the R linter;
-  - `actionlint` on the workflows (it also runs shellcheck on their `run:` blocks).
+  - `actionlint` on the workflows (it also runs shellcheck on their `run:` blocks);
+  - `cspell` on every file in the repo except `LICENSE`, whole files, code
+    included, in American English ([`cspell.json`](cspell.json)). Run
+    `cspell lint --no-progress` from the repo root before committing (cspell is
+    on `PATH` in the image). When it flags a legitimate word (a tool, package or
+    variable name), add it to
+    [`.cspell/project-words.txt`](.cspell/project-words.txt); otherwise fix the
+    text.
 
   It is separate from the image build, so a lint-only change is checked in
   seconds and doesn't trigger the image build. The tools float with each run, so a
