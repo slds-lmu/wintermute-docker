@@ -114,8 +114,34 @@ It covers only the actions: the image's tools float or follow other repos (see
 the *Reproducibility note* below). Read the release notes before merging, since a
 major version can change inputs.
 
-**Tags pushed** (default branch): `:latest` (moves every build), `:<git-sha>`
-(immutable per commit), `:YYYY-MM-DD` (dated snapshot).
+**Tags pushed.** Each published image gets up to three tags. Only the digest
+never changes; every tag can move to a newer image in the cases below:
+
+| tag | points at | when it moves |
+|-----|-----------|---------------|
+| `:latest` | the newest build from `main` | every build (push, cron, manual) |
+| `:<git-sha>` | the image built by the **push** of that commit | only if that push run is re-run with "Re-run all jobs" (see below) |
+| `:YYYY-MM-DD` | the **last** build of that day (UTC) | every further build on the same day |
+
+- **`:<git-sha>` comes only from a push.** The weekly cron and a manual run
+  rebuild whatever `main` is at that moment, often a commit that was already
+  built. They update `:latest` and `:YYYY-MM-DD` but leave the sha tag alone, so
+  `:<git-sha>` keeps pointing at the image from that commit's push (#26). As a
+  consequence, a commit that changed nothing under `yolobox/` (no push build)
+  has no sha tag, even though a later cron run built it.
+- **Short sha.** The tag is the 7-character short sha. The image's
+  `SLDS_IMAGE_REVISION` / `org.opencontainers.image.revision` hold the full
+  40-character sha; the tag is its first 7 characters.
+- **The one way a sha tag moves:** "Re-run all jobs" on a push run rebuilds
+  the image and points the tag at the new one. Re-running only a failed `merge`
+  job reuses the already-built images and doesn't change anything.
+- **Manual run from another branch** (never used so far): it gets only the
+  `:<git-sha>` tag, no `:latest` or date tag, and that sha tag moves on every
+  further manual run of the same commit. Use it for testing only.
+- **To pin one exact image for good, use its digest**, not a tag:
+  `ghcr.io/slds-lmu/slds-yolobox@sha256:<digest>` (shown by
+  `docker image inspect` or `yolobox-doctor.sh`). A tag is a pointer; only the
+  digest names the content.
 
 **Weekly refresh:** the cron rebuilds with `no-cache`, so apt / CRAN / PyPI / npm
 updates actually flow into `:latest`. It runs on Sunday, right when the R snapshot

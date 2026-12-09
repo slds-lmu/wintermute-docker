@@ -7,7 +7,8 @@
 #   1. `build`   — matrix job that runs on the matching native runner per
 #                  arch and pushes the per-arch image *by digest* (no tag).
 #   2. `merge`   — single job that assembles those digests into a manifest
-#                  list under the human-readable tags (:latest, :<sha>, :date).
+#                  list under the human-readable tags (:latest, :date, and
+#                  :<sha> on push builds; see "Tags pushed" below).
 #
 # Triggers:
 #   - push to main with yolobox/** or workflow change   -> build + push
@@ -25,10 +26,17 @@
 # it is inherited from the base finbarr/yolobox image as-is (see the Dockerfile's
 # Claude Code block), so there is no Claude-specific cache-bust knob anymore.
 #
-# Tags pushed per build:
-#   :latest         - moves with every build (default-branch only)
-#   :<git-sha>      - immutable per commit
-#   :YYYY-MM-DD     - human-readable snapshot (default-branch only)
+# Tags pushed per build (details and rationale: README "Tags pushed", #26).
+# No tag is immutable; only the digest is.
+#   :latest         - the newest build; moves with every build on main
+#   :<git-sha>      - short sha; the image built by the PUSH of that commit.
+#                     Cron and dispatch rebuild main's current commit (often one
+#                     that was already built) and leave this tag alone, so it
+#                     moves only if a push run is re-run with "Re-run all jobs".
+#                     Exception: a dispatch from a non-main branch gets only this
+#                     tag (otherwise it would have none) and moves it each time.
+#   :YYYY-MM-DD     - the LAST build of that UTC day (main only); every further
+#                     build on the same day moves it
 #
 # Required secrets: none — GITHUB_TOKEN (auto-issued per run) is sufficient
 # for ghcr.io pushes within the same org.
@@ -337,8 +345,16 @@ jobs:
           tags: |
             # :latest — only on default-branch builds.
             type=raw,value=latest,enable={{is_default_branch}}
-            # :<short-sha> — emitted on every event; the immutable handle.
-            type=sha,prefix=
+            # :<short-sha> — only on push, so it stays "the image built by the
+            # push of that commit": cron and dispatch rebuild main's current
+            # commit and would otherwise move an existing sha tag to the new
+            # image (#26). A dispatch from a non-main branch also gets it,
+            # because there it is the only tag (`imagetools create` needs at
+            # least one). The branch is spelled out because `schedule` events
+            # carry no `github.event.repository.default_branch`, and the
+            # metadata-action's {{is_default_branch}} can't be combined with
+            # other conditions.
+            type=sha,prefix=,enable=${{ github.event_name == 'push' || github.ref != 'refs/heads/main' }}
             # :YYYY-MM-DD — only on default-branch builds.
             type=raw,value={{date 'YYYY-MM-DD'}},enable={{is_default_branch}}
 
