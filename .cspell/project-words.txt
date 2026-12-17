@@ -130,7 +130,10 @@ openml
 pandoc
 partykit
 passwordless
+pdfinfo
 pdflatex
+pdftoppm
+pdftotext
 pipefail
 pipx
 pkgs
@@ -171,6 +174,7 @@ subcmd
 sudoedit
 tdir
 tealdeer
+tesseract
 testthat
 texlive
 tidyr

@@ -9,6 +9,7 @@
 #     - the core tools (claude, R, Rscript, node, npm, git, rg, jq) and the CLIs
 #       this image adds (cspell, defuddle, yq, quarto, …) resolve on PATH from a
 #       directory OUTSIDE $HOME (the home volume hides $HOME at runtime),
+#     - tesseract has its German language data (deu),
 #     - OPENBLAS_NUM_THREADS=1 and LC_NUMERIC=C are set,
 #     - R's BLAS and LAPACK are OpenBLAS. install_packages.R checks this too, but
 #       BEFORE the later apt layers; this re-checks the final image,
@@ -71,7 +72,8 @@ sys_which() {
 }
 for t in claude R Rscript node npm git rg jq \
          cspell defuddle yq air jarl starship gitleaks glow gh-dash quarto typst \
-         copier mkdocs ansible ruff tofu; do
+         copier mkdocs ansible ruff tofu \
+         pandoc pdftotext pdftoppm pdfinfo convert identify montage tesseract file; do
   if p=$(sys_which "$t"); then
     ok "on PATH outside \$HOME: $p"
   elif command -v "$t" >/dev/null 2>&1; then
@@ -80,6 +82,11 @@ for t in claude R Rscript node npm git rg jq \
     bad "missing on PATH: $t"
   fi
 done
+
+# The German language data for tesseract (tesseract-ocr-deu) is installed; the binary
+# alone only proves English OCR works.
+if tesseract --list-langs 2>/dev/null | grep -qx deu; then ok "tesseract has German (deu)"
+else bad "tesseract lacks German language data (deu)"; fi
 
 # Environment defaults set by the Dockerfile's ENV block.
 if [ "${OPENBLAS_NUM_THREADS:-}" = 1 ]; then ok "OPENBLAS_NUM_THREADS=1"

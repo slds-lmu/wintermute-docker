@@ -76,8 +76,8 @@ runs only test, so a new push to the same PR cancels the outdated run.
   `git`, `rg`, `jq`) and the CLIs this image adds (`cspell`, `defuddle`, `yq`,
   `quarto`, …) are on `PATH` **outside `$HOME`** (anything the build puts under
   `/home/yolo` is hidden by the home volume at runtime, although it works during
-  the build), `OPENBLAS_NUM_THREADS=1` and `LC_NUMERIC=C`
-  are set, R still uses OpenBLAS after all later layers, and headless chromium
+  the build), tesseract has its German language data, `OPENBLAS_NUM_THREADS=1`
+  and `LC_NUMERIC=C` are set, R still uses OpenBLAS after all later layers, and headless chromium
   starts via `chromote` and renders a page with `webshot2` (vistool's screenshot
   path; loading the packages alone doesn't prove that). Any failure fails the
   build, on both arches and on PRs, and also in a plain local `docker build`. The
@@ -327,7 +327,8 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    its own sandbox needs user namespaces, which the container blocks, and
    chromote adds the flag itself only when it detects Docker (`/.dockerenv`), not
    under podman or Apple `container`. The container is the security boundary.
-4. **LaTeX / document toolchain** — pandoc, tidy, qpdf, poppler-utils, lmodern,
+4. **LaTeX / document toolchain** — pandoc, tidy, qpdf, poppler-utils,
+   imagemagick (CLI), tesseract OCR with German language data, file, lmodern,
    `texlive-full`, plus **`quarto`** (Posit's publishing system, installed from
    its multi-arch GitHub-release `.deb`; renders `.qmd`/Rmd via the bundled
    pandoc + this LaTeX stack), and a standalone **`typst`** (modern markup-based

@@ -206,6 +206,17 @@ RUN apt-get update \
         tidy \
         qpdf \
         poppler-utils \
+        # ImageMagick CLI (convert, identify, montage). texlive-full already pulls
+        # it in as a dependency; listed explicitly because tools rely on it
+        # directly (e.g. the PAV repo's check_ticks.py, which has no fallback), so
+        # it must not depend on texlive-full's dependency list (#34).
+        imagemagick \
+        # OCR for scanned PDFs/forms: tesseract plus German language data (English
+        # comes with tesseract-ocr itself). Render pages with pdftoppm first (#34).
+        tesseract-ocr \
+        tesseract-ocr-deu \
+        # file: identifies a file's type from its content (e.g. mail attachments).
+        file \
         lmodern \
         texlive-full \
     && rm -rf /var/lib/apt/lists/*
