@@ -72,6 +72,7 @@ graphviz
 gsfonts
 gtmp
 htmlwidgets
+httpx
 hyperband
 hypervolume
 inferr
@@ -79,6 +80,7 @@ iuser
 ixon
 kdensity
 kernlab
+keypair
 keyrings
 kknn
 knitr
@@ -127,6 +129,7 @@ nonstopmode
 NSGA
 openblas
 openml
+openstackclient
 pandoc
 partykit
 passwordless
@@ -168,6 +171,7 @@ seccomp
 shellcheck
 SIGPIPE
 slds
+smbprotocol
 statusline
 stty
 subcmd

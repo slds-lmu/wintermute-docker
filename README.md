@@ -339,7 +339,7 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    threads* below for why and how to use more; results can differ in the last
    digits from the reference BLAS — see *OpenBLAS and numerical differences*
    below), then packages via `install_packages.R` (see *R packages* below).
-6. **Python** — no global library stack; only isolated `uv` tools: `copier`, and
+6. **Python** — no global library stack; isolated `uv` tools: `copier`, and
    `ansible-core` (the Ansible controller, so `make deploy` in the wintermute-vms
    repos works without their `install-prerequisites.sh` venv) with the
    `ansible.posix`, `community.general` and `community.docker` collections baked
@@ -348,8 +348,10 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
    with `mkdocs build --strict` in the box; `mkdocs-material` is **pinned** to the
    intranet builder's version via the `MKDOCS_MATERIAL_VERSION` build arg — bump
    it when the intranet bumps `squidfunk/mkdocs-material`), and `ruff` (Python
-   linter, which `make verify` in the wintermute-vms repos needs) (see *Python
-   packages* below).
+   linter, which `make verify` in the wintermute-vms repos needs), and `openstack`
+   (OpenStack client, for wintermute-gpu). Exception: the libraries `httpx` and
+   `smbprotocol` are installed for the system `python3`, because scripts in
+   wintermute-gpu import them (see *Python packages* below).
 7. **Tooling binaries** — `air` (R formatter) and `jarl` (R linter, built on air —
    same cargo-dist installer), `starship` prompt, `yq`, `gitleaks` (secret
    scanner for git repos/files), `glow`, `gh-dash` (terminal dashboard for
@@ -386,7 +388,7 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
 > recorded in the image as `SLDS_PPM_DATE`).
 > The non-R binaries fetched from upstream releases — `yq`, `air`, `jarl`,
 > `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `gh-dash`, `ansible-core` (+ its Galaxy
-> collections), `ruff`, and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
+> collections), `ruff`, `openstack`, `httpx`, `smbprotocol`, and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
 > `releases/latest`, so their versions float with each (no-cache) rebuild. Two
 > deliberate exceptions: `mkdocs-material` is pinned (`MKDOCS_MATERIAL_VERSION`) to
 > match the intranet's production builder (`mkdocs` and Material's other deps still
