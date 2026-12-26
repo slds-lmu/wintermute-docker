@@ -76,7 +76,8 @@ runs only test, so a new push to the same PR cancels the outdated run.
   `git`, `rg`, `jq`) and the CLIs this image adds (`cspell`, `defuddle`, `yq`,
   `quarto`, …) are on `PATH` **outside `$HOME`** (anything the build puts under
   `/home/yolo` is hidden by the home volume at runtime, although it works during
-  the build), tesseract has its German language data, `OPENBLAS_NUM_THREADS=1`
+  the build), tesseract has its German language data, the system `python3` imports
+  `httpx` and `smbclient` (package `smbprotocol`), `OPENBLAS_NUM_THREADS=1`
   and `LC_NUMERIC=C` are set, R still uses OpenBLAS after all later layers, and headless chromium
   starts via `chromote` and renders a page with `webshot2` (vistool's screenshot
   path; loading the packages alone doesn't prove that). Any failure fails the
@@ -600,6 +601,9 @@ it per-project with `uv` (`uv venv --python <X>`, `.python-version`).
 The image **does not ship a global scientific Python stack.**
 Instead, projects create their own pinned environments — a per-project `uv` venv, or a `.yolobox`
 Dockerfile fragment (see *Per-project customization* below).
+The only libraries installed for the system `python3` are `httpx` and
+`smbprotocol` (with their dependencies), for scripts in wintermute-gpu; their
+versions float.
 
 ## Claude Code
 
