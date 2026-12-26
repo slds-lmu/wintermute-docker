@@ -290,9 +290,10 @@ COPY install_packages.R /tmp/install_packages.R
 RUN Rscript /tmp/install_packages.R && rm /tmp/install_packages.R
 
 # Python tooling. We deliberately do NOT install a global stack,
-# projects are supposed to handle this locally. Because nothing
-# here writes to the system interpreter, Ubuntu's PEP 668 EXTERNALLY-MANAGED
-# marker is left in place.
+# projects are supposed to handle this locally. The only libraries installed
+# for the system interpreter are httpx and smbprotocol (see their block below).
+# Ubuntu's PEP 668 EXTERNALLY-MANAGED marker is left in place, so any other
+# global install is still refused unless it passes --break-system-packages.
 #
 # copier (project/template scaffolding CLI) is a *tool*, not a library, so it
 # goes in as an isolated `uv` tool: its own venv under /opt/uv/tools with the
