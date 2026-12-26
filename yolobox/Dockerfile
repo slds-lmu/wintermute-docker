@@ -328,6 +328,26 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
         uv tool install --no-cache ruff \
     && ruff --version
 
+# openstack: OpenStack command line client. In slds-lmu/wintermute-gpu, `make
+# keypair` uploads the SSH key with it, and the runbooks inspect the VM with it.
+# That repo installs no tools of its own (slds-lmu/wintermute-gpu#11).
+# Same isolated-uv-tool pattern as copier/ansible-core above; version floats.
+RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+        uv tool install --no-cache python-openstackclient \
+    && openstack --version
+
+# httpx, smbprotocol: Python libraries that scripts of slds-lmu/wintermute-gpu
+# import: httpx in scripts/test-brain.py (part of `make deploy-app`), smbprotocol
+# (module smbclient) in scripts/check-smb.py (part of `make secrets`).
+# Exception to the isolated-uv-tool pattern: they are libraries without a command,
+# and the scripts run with the system python3. smbprotocol has no Ubuntu 24.04
+# package, so both come from PyPI. They go to /usr/local/lib/python3.12/dist-packages,
+# next to and not over the apt packages in /usr/lib/python3. --break-system-packages
+# is needed because Ubuntu marks its Python as externally managed. Versions float.
+RUN uv pip install --system --python /usr/bin/python3 --break-system-packages --no-cache \
+        httpx smbprotocol \
+    && /usr/bin/python3 -c 'import httpx, smbclient'
+
 # mkdocs + Material for MkDocs: static-site generator used by the chair intranet
 # (slds-lmu/wintermute-intranet), so `mkdocs build --strict` and a rendered-page
 # check can run in the box before a push instead of only in CI. (Giving the box

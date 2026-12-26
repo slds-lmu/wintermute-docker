@@ -10,6 +10,7 @@
 #       this image adds (cspell, defuddle, yq, quarto, …) resolve on PATH from a
 #       directory OUTSIDE $HOME (the home volume hides $HOME at runtime),
 #     - tesseract has its German language data (deu),
+#     - the system python3 imports httpx and smbclient (package smbprotocol),
 #     - OPENBLAS_NUM_THREADS=1 and LC_NUMERIC=C are set,
 #     - R's BLAS and LAPACK are OpenBLAS. install_packages.R checks this too, but
 #       BEFORE the later apt layers; this re-checks the final image,
@@ -72,7 +73,7 @@ sys_which() {
 }
 for t in claude R Rscript node npm git rg jq \
          cspell defuddle yq air jarl starship gitleaks glow gh-dash quarto typst \
-         copier mkdocs ansible ruff tofu \
+         copier mkdocs ansible ruff tofu openstack \
          pandoc pdftotext pdftoppm pdfinfo convert identify montage tesseract file; do
   if p=$(sys_which "$t"); then
     ok "on PATH outside \$HOME: $p"
@@ -87,6 +88,11 @@ done
 # alone only proves English OCR works.
 if tesseract --list-langs 2>/dev/null | grep -qx deu; then ok "tesseract has German (deu)"
 else bad "tesseract lacks German language data (deu)"; fi
+
+# Python libraries for scripts that run with the system python3 (wintermute-gpu).
+# -I ignores the user's site-packages, which are not part of the image.
+if /usr/bin/python3 -I -c 'import httpx, smbclient' >/dev/null 2>&1; then ok "system python3 imports httpx and smbclient"
+else bad "system python3 cannot import httpx and smbclient (smbprotocol)"; fi
 
 # Environment defaults set by the Dockerfile's ENV block.
 if [ "${OPENBLAS_NUM_THREADS:-}" = 1 ]; then ok "OPENBLAS_NUM_THREADS=1"
