@@ -7,7 +7,7 @@
 # install_packages.R (R packages), gitconfig, zshrc, zsh_aliases,
 # starship-extra.toml (shell / git config) and image-check.sh (final check).
 # Must build with a plain `docker build` (legacy builder, no buildx features).
-# User-facing overview of what is installed: README.md, "What's installed".
+# Overview of what is installed: SPEC.md, "Image contents".
 
 FROM ghcr.io/finbarr/yolobox:latest
 
@@ -289,9 +289,9 @@ ARG SLDS_PPM_DATE=
 COPY install_packages.R /tmp/install_packages.R
 RUN Rscript /tmp/install_packages.R && rm /tmp/install_packages.R
 
-# Python tooling. We deliberately do NOT install a global stack,
-# projects are supposed to handle this locally. The only libraries installed
-# for the system interpreter are httpx and smbprotocol (see their block below).
+# Python tooling. We deliberately do NOT install a global stack (D-?a). The only
+# libraries installed for the system interpreter are httpx and smbprotocol (see
+# their block below).
 # Ubuntu's PEP 668 EXTERNALLY-MANAGED marker is left in place, so any other
 # global install is still refused unless it passes --break-system-packages.
 #
@@ -304,8 +304,8 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
         uv tool install --no-cache copier \
     && copier --version
 
-# ansible-core: Ansible controller, so `make deploy` in the wintermute-vms
-# repos runs straight from the box without their install-prerequisites.sh venv.
+# ansible-core: Ansible controller, so `make deploy` in wintermute-cpu and
+# wintermute-gpu runs straight from the box.
 # Same isolated-uv-tool pattern as copier above; version floats (unpinned).
 # The collections those playbooks use (ansible.posix, community.general,
 # community.docker) are baked into /usr/share/ansible/collections — part of
@@ -334,9 +334,7 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
     && ansible-playbook --version
 
 # ruff: Python linter (Rust binary, shipped as a PyPI wheel). `make verify` in
-# the wintermute-vms repos runs `ruff check` (cpu/ and gpu/ scripts/verify.sh);
-# without it on PATH, verify fails in any checkout that lacks the host-built
-# `.tools` venv (worktree, fresh clone, PR checkout) (#33).
+# wintermute-cpu and wintermute-gpu runs `ruff check` (scripts/verify.sh there) (#33).
 # Same isolated-uv-tool pattern as copier/ansible-core above; version floats.
 # That is safe for verify: it selects only stable rule groups explicitly
 # (E4,E7,E9,F,I), so the result does not depend on ruff's default rule set.
@@ -409,12 +407,9 @@ RUN curl --retry 3 --proto '=https' --tlsv1.2 -LsSf \
     && { sed -i '/\.local\/bin\/env/d' /root/.zshrc /root/.bashrc /root/.profile 2>/dev/null || true; } \
     && jarl --version
 
-# Claude Code is INHERITED from the base finbarr/yolobox image as-is — no
-# reinstall, launch shim, host<->box bridge, version check, or updater pinning.
-# The self-updater is left ENABLED, so the in-box `claude` floats on the
-# persistent /home/yolo volume and may drift from the image's version (accepted;
-# add `ENV DISABLE_AUTOUPDATER=1` to pin). Isolation is host-side via the yolobox
-# config.toml `claude_config` flag, not here. See README "Claude Code".
+# Claude Code is INHERITED from the base finbarr/yolobox image as-is, with its
+# self-updater on (D-?c). To pin the image's version instead, add
+# `ENV DISABLE_AUTOUPDATER=1`.
 
 # Interactive shell setup: zsh + plugins + starship prompt.
 # The upstream yolobox base ships fzf but its
@@ -490,13 +485,13 @@ RUN arch="$(dpkg --print-architecture)" \
     && gh-dash --version
 
 # tofu (OpenTofu): infrastructure-as-code CLI (Go binary). `make verify` in
-# wintermute-vms gpu/ runs `tofu fmt`, `init -backend=false` and `validate`
-# (gpu/scripts/verify.sh) (#33). `init` downloads the providers at run time, so
+# wintermute-gpu runs `tofu fmt`, `init -backend=false` and `validate`
+# (scripts/verify.sh there) (#33). `init` downloads the providers at run time, so
 # that step needs network in the box.
 # DELIBERATE PIN (exception to the float-everything rule for non-R tools, like
 # MKDOCS_MATERIAL_VERSION above): TOFU_VERSION matches `TOFU_VERSION` in
-# wintermute-vms .github/workflows/ci.yml, so `make verify` in the box checks
-# with the same OpenTofu as CI. When wintermute-vms bumps it, bump this ARG too.
+# wintermute-gpu .github/workflows/ci.yml, so `make verify` in the box checks
+# with the same OpenTofu as CI. When wintermute-gpu bumps it, bump this ARG too.
 # Because the version is pinned, the tarball is verified against the release's
 # SHA256SUMS file (sha256sum -c fails the build on a mismatch, and also when the
 # sums file has no line for the asset). dpkg's amd64/arm64 match the asset
@@ -636,15 +631,9 @@ RUN printf '\n# ---- slds drop-ins (added by the slds-yolobox image) ----\nfor _
 # .zshrc also exports it as a belt-and-braces for shells that bypass ENV.
 # STARSHIP_CONFIG points starship at the system-wide /etc/starship.toml composed
 # above, so the prompt config survives the home-volume mount over /home/yolo.
-# OPENBLAS_NUM_THREADS=1 (issue #8): by default OpenBLAS uses one thread per
-# visible core in EVERY R process. With process-level parallelism (mlr3 + future,
-# mclapply, foreach) N workers x all-cores threads oversubscribe the CPU and can
-# run slower than the reference BLAS. One thread keeps parallel workloads
-# predictable; single-process matrix-heavy code opts back in with e.g.
-# `OPENBLAS_NUM_THREADS=8 Rscript ...` (must be set before R starts: OpenBLAS
-# reads it at load time, before ~/.Renviron) or, inside a running session,
-# RhpcBLASctl::blas_set_num_threads() (installed via install_packages.R).
-# Set here, in this late cheap layer, so changing it doesn't bust the R cache.
+# OPENBLAS_NUM_THREADS=1: one BLAS thread per R process, so parallel workers don't
+# compete for the cores (D-?e). How users raise it: docs/usage.md. Set here,
+# in this late cheap layer, so changing it doesn't bust the R cache.
 ENV SHELL=/bin/zsh \
     LC_NUMERIC=C \
     OPENBLAS_NUM_THREADS=1 \

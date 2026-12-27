@@ -2,12 +2,10 @@
 
 
 ## General
-- Docker should work independently of buildx
-- Never run `docker build` without explicit user confirmation.
+- `no-buildx`: Docker should work independently of buildx
+- `confirm-docker-build`: Never run `docker build` without explicit user confirmation.
 
 ## Document all files 
-- Header comment stating the purpose of the file
-- Document individual sections and commands in the dockerfile and all other files, 
+- `file-header`: Header comment stating the purpose of the file
+- `document-sections`: Document individual sections and commands in the dockerfile and all other files, 
   in case of doubt -- doc it
-
-

@@ -9,7 +9,7 @@
 #     The snapshot date is NOT stored in git: it follows a calendar rule (the
 #     Sunday of the current week minus 7 days), so every build in the same week
 #     uses the same date and it moves forward on its own. CI computes it and
-#     passes it in as SLDS_PPM_DATE; see `ppm_date` below and the README.
+#     passes it in as SLDS_PPM_DATE; see `ppm_date` below.
 # We install HARD dependencies only (Depends / Imports / LinkingTo), via
 # dependencies = NA below — NOT Suggests. Reason: every hard dependency of the
 # list is on CRAN and therefore in PPM, but some *Suggests* are not. Notably
@@ -139,7 +139,7 @@ pkgs <- c(
   "ggplot2",      # ggplot2: grammar-of-graphics plotting (also bundled in tidyverse)
   "knitr",        # knitr: dynamic report generation (Rnw / Rmd weaving)
   "devtools",     # devtools: package-development helpers (install_github, document, check)
-  "RhpcBLASctl",  # RhpcBLASctl: change OpenBLAS threads inside a running session (blas_set_num_threads); the image defaults to OPENBLAS_NUM_THREADS=1, see Dockerfile/README
+  "RhpcBLASctl",  # RhpcBLASctl: change OpenBLAS threads inside a running session (blas_set_num_threads); the image defaults to OPENBLAS_NUM_THREADS=1, see docs/usage.md
   # --- mlr3 ecosystem ---
   "mlr3",            # mlr3: core machine-learning framework (tasks, learners, resampling)
   "mlr3misc",        # mlr3misc: internal helper functions shared across the ecosystem

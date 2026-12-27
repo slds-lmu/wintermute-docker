@@ -8,7 +8,7 @@
 #                  arch and pushes the per-arch image *by digest* (no tag).
 #   2. `merge`   — single job that assembles those digests into a manifest
 #                  list under the human-readable tags (:latest, :date, and
-#                  :<sha> on push builds; see "Tags pushed" below).
+#                  :<sha> on push builds; see "Tags pushed per build" below).
 #
 # Triggers:
 #   - push to main with yolobox/** or workflow change   -> build + push
@@ -17,26 +17,11 @@
 #   - weekly cron (Sunday 03:00 UTC)                           -> no-cache build + push
 #
 # R package snapshot (PPM date): not stored in git. Every build computes it
-# from the calendar (Sunday of the current week minus 7 days, see `prepare`),
-# passes it as the SLDS_PPM_DATE build-arg and stamps it into the image. So all
-# builds of a week use the same snapshot, the date only moves forward, and this
-# workflow never commits anything back (issues #18, #20).
+# from the calendar (see `prepare`), passes it as the SLDS_PPM_DATE build-arg and
+# stamps it into the image. This workflow never commits anything back (D-?d).
 #
-# Note: Claude Code is no longer reinstalled or version-managed by this image —
-# it is inherited from the base finbarr/yolobox image as-is (see the Dockerfile's
-# Claude Code block), so there is no Claude-specific cache-bust knob anymore.
-#
-# Tags pushed per build (details and rationale: README "Tags pushed", #26).
-# No tag is immutable; only the digest is.
-#   :latest         - the newest build; moves with every build on main
-#   :<git-sha>      - short sha; the image built by the PUSH of that commit.
-#                     Cron and dispatch rebuild main's current commit (often one
-#                     that was already built) and leave this tag alone, so it
-#                     moves only if a push run is re-run with "Re-run all jobs".
-#                     Exception: a dispatch from a non-main branch gets only this
-#                     tag (otherwise it would have none) and moves it each time.
-#   :YYYY-MM-DD     - the LAST build of that UTC day (main only); every further
-#                     build on the same day moves it
+# Tags pushed per build: :latest, :YYYY-MM-DD and, on push builds, :<short-sha>.
+# When each of them moves: SPEC.md, "Tags".
 #
 # Required secrets: none — GITHUB_TOKEN (auto-issued per run) is sufficient
 # for ghcr.io pushes within the same org.
