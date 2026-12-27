@@ -309,13 +309,28 @@ RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
 # Same isolated-uv-tool pattern as copier above; version floats (unpinned).
 # The collections those playbooks use (ansible.posix, community.general,
 # community.docker) are baked into /usr/share/ansible/collections — part of
-# Ansible's default collections search path, so every user sees them. Galaxy's
-# scratch dir under /root/.ansible is removed afterwards.
+# Ansible's default collections search path, so every user sees them.
+# They come from their newest GitHub releases, not from galaxy.ansible.com: a
+# long outage of Galaxy failed the weekly build (#39). The PyPI package
+# `ansible` is not the alternative: it brings about 90 collections (259 MB).
+# community.library_inventory_filtering is a dependency of community.docker. If
+# a collection gains another dependency, ansible-galaxy asks Galaxy for it; add
+# its repo to the list then. The sources and ansible-galaxy's scratch dir under
+# /root/.ansible are removed afterwards.
 RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
         uv tool install --no-cache ansible-core \
-    && ansible-galaxy collection install -p /usr/share/ansible/collections \
-        ansible.posix community.general community.docker \
-    && rm -rf /root/.ansible \
+    && src="$(mktemp -d)" \
+    && for repo in ansible.posix community.general community.docker \
+                   community.library_inventory_filtering; do \
+           url="https://github.com/ansible-collections/${repo}" \
+           && tag="$(curl --retry 3 -fsSLI -o /dev/null -w '%{url_effective}' "${url}/releases/latest")" \
+           && mkdir "${src}/${repo}" \
+           && curl --retry 3 -fsSL "${url}/archive/refs/tags/${tag##*/}.tar.gz" \
+                | tar -xz -C "${src}/${repo}" --strip-components=1 \
+           || exit 1; \
+       done \
+    && ansible-galaxy collection install -p /usr/share/ansible/collections "${src}"/* \
+    && rm -rf "${src}" /root/.ansible \
     && ansible-playbook --version
 
 # ruff: Python linter (Rust binary, shipped as a PyPI wheel). `make verify` in

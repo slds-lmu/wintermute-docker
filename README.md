@@ -394,7 +394,7 @@ The Dockerfile is organized into commented `RUN` blocks. In order:
 > **Reproducibility note.** Only the R package set is date-pinned (PPM snapshot,
 > recorded in the image as `SLDS_PPM_DATE`).
 > The non-R binaries fetched from upstream releases — `yq`, `air`, `jarl`,
-> `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `gh-dash`, `ansible-core` (+ its Galaxy
+> `starship`, `glow`, `quarto`, `typst`, `gitleaks`, `gh-dash`, `ansible-core` (+ its
 > collections), `ruff`, `openstack`, `httpx`, `smbprotocol`, and the `cspell` / `defuddle` npm CLIs — all pull `@latest` /
 > `releases/latest`, so their versions float with each (no-cache) rebuild. Two
 > deliberate exceptions: `mkdocs-material` is pinned (`MKDOCS_MATERIAL_VERSION`) to
