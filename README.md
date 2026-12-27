@@ -151,7 +151,11 @@ the build that first uses the new date; later builds that week reuse its cache. 
 workflow never commits anything back to the repo. No secrets are needed; the
 per-run `GITHUB_TOKEN` (read-only on the repo) is sufficient for ghcr.io pushes. A
 weekly build can fail because an upstream server is down; `:latest` then stays at
-the previous build.
+the previous build. Once the server is back, repeat the build from the Actions tab:
+open the failed run and choose "Re-run all jobs". This is again a `no-cache` build,
+whereas "Run workflow" reuses the layer cache. Don't re-run it if `main` has had a
+newer build since: a re-run builds the original commit and would move `:latest` back
+to it.
 
 **Layer cache:** builds reuse unchanged layers from a cache stored in the same
 ghcr.io package, under the tags `:buildcache-linux-amd64` and
