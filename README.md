@@ -149,7 +149,9 @@ updates actually flow into `:latest`. It runs on Sunday, right when the R snapsh
 date moves forward (see *How the R snapshot date is chosen* below), so it is also
 the build that first uses the new date; later builds that week reuse its cache. The
 workflow never commits anything back to the repo. No secrets are needed; the
-per-run `GITHUB_TOKEN` (read-only on the repo) is sufficient for ghcr.io pushes.
+per-run `GITHUB_TOKEN` (read-only on the repo) is sufficient for ghcr.io pushes. A
+weekly build can fail because an upstream server is down; `:latest` then stays at
+the previous build.
 
 **Layer cache:** builds reuse unchanged layers from a cache stored in the same
 ghcr.io package, under the tags `:buildcache-linux-amd64` and
