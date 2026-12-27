@@ -289,7 +289,7 @@ ARG SLDS_PPM_DATE=
 COPY install_packages.R /tmp/install_packages.R
 RUN Rscript /tmp/install_packages.R && rm /tmp/install_packages.R
 
-# Python tooling. We deliberately do NOT install a global stack (D-?a). The only
+# Python tooling. We deliberately do NOT install a global stack (D-1). The only
 # libraries installed for the system interpreter are httpx and smbprotocol (see
 # their block below).
 # Ubuntu's PEP 668 EXTERNALLY-MANAGED marker is left in place, so any other
@@ -408,7 +408,7 @@ RUN curl --retry 3 --proto '=https' --tlsv1.2 -LsSf \
     && jarl --version
 
 # Claude Code is INHERITED from the base finbarr/yolobox image as-is, with its
-# self-updater on (D-?c). To pin the image's version instead, add
+# self-updater on (D-3). To pin the image's version instead, add
 # `ENV DISABLE_AUTOUPDATER=1`.
 
 # Interactive shell setup: zsh + plugins + starship prompt.
@@ -632,7 +632,7 @@ RUN printf '\n# ---- slds drop-ins (added by the slds-yolobox image) ----\nfor _
 # STARSHIP_CONFIG points starship at the system-wide /etc/starship.toml composed
 # above, so the prompt config survives the home-volume mount over /home/yolo.
 # OPENBLAS_NUM_THREADS=1: one BLAS thread per R process, so parallel workers don't
-# compete for the cores (D-?e). How users raise it: docs/usage.md. Set here,
+# compete for the cores (D-5). How users raise it: docs/usage.md. Set here,
 # in this late cheap layer, so changing it doesn't bust the R cache.
 ENV SHELL=/bin/zsh \
     LC_NUMERIC=C \

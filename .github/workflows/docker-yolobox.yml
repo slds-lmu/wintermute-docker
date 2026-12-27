@@ -18,7 +18,7 @@
 #
 # R package snapshot (PPM date): not stored in git. Every build computes it
 # from the calendar (see `prepare`), passes it as the SLDS_PPM_DATE build-arg and
-# stamps it into the image. This workflow never commits anything back (D-?d).
+# stamps it into the image. This workflow never commits anything back (D-4).
 #
 # Tags pushed per build: :latest, :YYYY-MM-DD and, on push builds, :<short-sha>.
 # When each of them moves: SPEC.md, "Tags".

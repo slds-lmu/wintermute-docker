@@ -20,7 +20,7 @@
 #
 #   NOTE: this image inherits Claude Code from the base finbarr/yolobox image and
 #   adds no launch shim, no host<->box session/memory/history bridge, and no
-#   host/image version check (see DECISIONS.md, D-?c). So this doctor no longer
+#   host/image version check (see DECISIONS.md, D-3). So this doctor no longer
 #   tests any of those — it checks the image's own contract and the host launch
 #   toolchain only.
 #
@@ -384,7 +384,7 @@ docker_image_section() {
 # full yolobox boot; we just get a clean shell inside the image and run the
 # image's own image-check.sh there (see the probe below). There is no bridge to
 # test: this image adds no launch shim and no host<->box session/memory/history
-# bridge (see DECISIONS.md, D-?c).
+# bridge (see DECISIONS.md, D-3).
 #
 # Protocol: the probe prints one line per finding, prefixed '@@' and with a TAB
 # between KIND (PASS/WARN/FAIL/INFO) and message. The host reads them back via a
